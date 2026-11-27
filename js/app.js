@@ -135,7 +135,7 @@
 
   V.welcome = () => `
     <div class="auth">
-      <img class="logo" src="icons/icon-192.png" alt="">
+      <img class="logo" src="icons/icon-512.png" alt="Клуб WeDrink × DearBox">
       <h1>Клуб <span style="color:var(--wd)">WeDrink</span><br>× <span style="color:var(--db)">DearBox</span></h1>
       <p class="lead">Один клуб — два любимых места. Копите бонусы в обоих и тратьте где удобно.</p>
       <div class="perks">

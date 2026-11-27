@@ -44,7 +44,7 @@ h2 a { font-size: 14px; font-weight: 700; color: var(--wd); text-decoration: non
 
 /* вход */
 .auth { min-height: 100vh; display: flex; flex-direction: column; padding: calc(28px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom)); }
-.auth .logo { width: 88px; height: 88px; border-radius: 24px; box-shadow: 0 14px 30px rgba(30,63,180,.25); }
+.auth .logo { width: 92px; height: 92px; border-radius: 24px; box-shadow: 0 14px 30px rgba(11,12,24,.35), 0 0 0 1px rgba(255,197,49,.25); }
 .auth h1 { font-size: 32px; font-weight: 900; letter-spacing: -1px; line-height: 1.05; margin-top: 26px; }
 .auth p.lead { font-size: 16px; color: var(--muted); margin-top: 12px; line-height: 1.45; }
 .auth .spacer { flex: 1; min-height: 24px; }

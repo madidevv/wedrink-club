@@ -46,7 +46,7 @@
     // Экран входа сотрудника: адрес сервера + ключ. role — 'cashier' (кассир или владелец) или 'owner'
     loginView(title, role) {
       return `<div class="auth">
-        <img class="logo" src="icons/icon-192.png" alt="">
+        <img class="logo" src="icons/icon-512.png" alt="Клуб WeDrink × DearBox">
         <h1>${title}</h1>
         <p class="lead">Введите ключ доступа — его выдаёт владелец. Ключ сохранится на этом устройстве.</p>
         <div class="field"><label>Адрес сервера клуба</label><input class="input" id="apiUrl" placeholder="https://api.…" value="${Staff.esc(Staff.apiBase())}"></div>
