@@ -1,0 +1,624 @@
+/* Клуб WeDrink × DearBox — клиентское PWA (прототип без сервера).
+   Данные хранятся на телефоне (localStorage); в рабочей версии они придут с сервера. */
+(function () {
+  'use strict';
+
+  // ---------- Настройки клуба (в рабочей версии — из админки) ----------
+  const LEVELS = [
+    { n: 1, from: 0,      cb: 6,  name: 'Цыплёнок', e: '🐥', gift: { title: 'Топпинг в подарок', brand: 'WeDrink', e: '🧋' } },
+    { n: 2, from: 5000,   cb: 7,  name: 'Пингвин',  e: '🐧', gift: { title: 'Мороженое в рожке', brand: 'WeDrink', e: '🍦' } },
+    { n: 3, from: 20000,  cb: 8,  name: 'Лисёнок',  e: '🦊', gift: { title: 'Тайский чай в подарок', brand: 'DearBox', e: '🧋' } },
+    { n: 4, from: 50000,  cb: 9,  name: 'Панда',    e: '🐼', gift: { title: 'Любой напиток M', brand: 'WeDrink и DearBox', e: '🥤' } },
+    { n: 5, from: 100000, cb: 10, name: 'Единорог', e: '🦄', gift: { title: '1 000 бонусов', brand: 'WeDrink и DearBox', e: '💎' } },
+  ];
+  const WELCOME_BONUS = 300;     // за заполненный профиль
+  const REFERRAL_BONUS = 500;    // пригласившему, после первой покупки друга
+  const CHALLENGES = [
+    { id: 'visits3', e: '🔥', title: '3 визита за неделю', reward: '+300 бонусов', cond: 'Сделайте 3 покупки в любом из брендов за 7 дней.', goal: 3, until: '01.12', bg: 'linear-gradient(135deg,#12A89D,#0B7F77)' },
+    { id: 'both', e: '🤝', title: 'Два бренда', reward: 'Топпинг в подарок', cond: 'Купите хотя бы по одному напитку в WeDrink и в DearBox.', goal: 2, until: '15.12', bg: 'linear-gradient(135deg,#12A89D,#1E3FB4)' },
+    { id: 'super', e: '🍹', title: 'Хит недели', reward: 'Кэшбэк ×2 на покупку', cond: 'Попробуйте «Суперфруктовый чай» в WeDrink.', goal: 1, until: '01.12', bg: 'linear-gradient(135deg,#F2A23A,#E8870E)' },
+  ];
+
+  // ---------- Состояние ----------
+  const KEY = 'club:v2';
+  let S = load();
+  function fresh() {
+    return { user: null, profileDone: false, onboarded: false, spent: 0, balance: 0, opened: 1,
+      events: [], hist: [], favs: [], gifts: [], chat: [], ch: { visits3: 0, both: 0, super: 0 },
+      notif: { push: false, tg: false }, installHidden: false };
+  }
+  function load() {
+    try { const raw = localStorage.getItem(KEY); if (raw) return Object.assign(fresh(), JSON.parse(raw)); } catch (e) {}
+    return fresh();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  // Демо-история, чтобы прототип не выглядел пустым
+  function seedDemo() {
+    S.spent = 16400; S.balance = 1240; S.opened = 2;
+    S.hist = [
+      { brand: 'wd', place: 'WeDrink', at: '26.11 18:42', sum: 1800, plus: 126, minus: 0 },
+      { brand: 'db', place: 'DearBox · Назарбаева 180', at: '22.11 13:10', sum: 2400, plus: 168, minus: 0 },
+      { brand: 'wd', place: 'WeDrink', at: '18.11 19:05', sum: 1500, plus: 0, minus: 500 },
+      { brand: 'db', place: 'DearBox · Назарбаева 180', at: '09.11 16:30', sum: 3200, plus: 224, minus: 0 },
+    ];
+    S.events = [
+      { e: '⬆️', text: 'Новый уровень 2 — Пингвин', at: '02.10' },
+      { e: '🎁', text: 'Подарок уровня: мороженое в рожке', at: '02.10' },
+      { e: '🔥', text: 'Новый челлендж: 3 визита за неделю', at: '24.11' },
+    ];
+    S.gifts = [{ id: 'g1', e: '🍦', title: 'Мороженое в рожке', brand: 'WeDrink', until: '31.12', code: 'GF-2210', used: false }];
+    S.ch = { visits3: 2, both: 1, super: 0 };
+    S.favs = ['Суперфруктовый чай', 'Тайский Попкорн'];
+    S.chat = [{ from: 'them', text: 'Добро пожаловать в клуб! Здесь можно написать нам отзыв, жалобу или идею — отвечает владелец.', at: '02.09' }];
+  }
+
+  // ---------- Помощники ----------
+  const $ = s => document.querySelector(s);
+  const fmt = n => Math.round(n).toLocaleString('ru-RU').replace(/ /g, ' ');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const now = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const levelBySpent = s => [...LEVELS].reverse().find(l => s >= l.from);
+  const cur = () => LEVELS[S.opened - 1];
+  const nextLevel = () => LEVELS[S.opened];
+  const chestReady = () => levelBySpent(S.spent).n > S.opened;
+  const unreadGifts = () => S.gifts.filter(g => !g.used).length;
+  let toastTimer;
+  function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
+  function go(path) { location.hash = '#/' + path; }
+  function back(fallback) { if (history.length > 1) history.back(); else go(fallback || 'home'); }
+  function bar(title, fallback) { return `<div class="bar"><button class="back" onclick="A.back('${fallback || 'home'}')" aria-label="Назад">‹</button><h1>${title}</h1></div>`; }
+  function phoneMask(p) { return p ? `+7 ${p.slice(0, 3)} ••• ${p.slice(6, 8)} ${p.slice(8, 10)}` : ''; }
+  function clientCode() { const p = (S.user && S.user.phone) || '0000000000'; return 'WD-' + p.slice(2, 6) + '-' + p.slice(6, 10); }
+
+  // ---------- Вход ----------
+  let pendingPhone = '', otpCode = '';
+  const V = {};
+
+  V.welcome = () => `
+    <div class="auth">
+      <img class="logo" src="icons/icon-192.png" alt="">
+      <h1>Клуб <span style="color:var(--wd)">WeDrink</span><br>× <span style="color:var(--db)">DearBox</span></h1>
+      <p class="lead">Один клуб — два любимых места. Копите бонусы в обоих и тратьте где удобно.</p>
+      <div class="perks">
+        <div class="perk"><span>💰</span>Кэшбэк от 6% до 10% бонусами</div>
+        <div class="perk"><span>🎁</span>Сундук с подарком на каждом уровне</div>
+        <div class="perk"><span>🤝</span>Один баланс для WeDrink и DearBox</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn brand" onclick="A.go('phone')">Войти по номеру телефона</button>
+      <button class="btn tg" onclick="A.tgLogin()">Войти через Telegram</button>
+      <div class="legal">Продолжая, вы принимаете <a href="#/rules">правила клуба</a> и соглашаетесь на обработку персональных данных.</div>
+    </div>`;
+
+  V.phone = () => `
+    <div class="auth">
+      <button class="back" style="margin-left:-10px" onclick="A.back('welcome')">‹</button>
+      <h1 style="margin-top:10px">Ваш номер телефона</h1>
+      <p class="lead">Отправим SMS с кодом. Номер — ваш ключ к бонусам.</p>
+      <div class="field"><input class="input" id="ph" inputmode="tel" autocomplete="tel" placeholder="+7 (7__) ___-__-__" value="${pendingPhone ? A.prettyPhone(pendingPhone) : '+7 '}" oninput="A.onPhone(this)"></div>
+      <div class="error" id="err"></div>
+      <div class="spacer"></div>
+      <button class="btn main" id="sendBtn" onclick="A.sendCode()" ${pendingPhone.length === 10 ? '' : 'disabled'}>Получить код</button>
+    </div>`;
+
+  V.otp = () => `
+    <div class="auth">
+      <button class="back" style="margin-left:-10px" onclick="A.back('phone')">‹</button>
+      <h1 style="margin-top:10px">Код из SMS</h1>
+      <p class="lead">Отправили на ${A.prettyPhone(pendingPhone)}</p>
+      <div class="otp">${[0, 1, 2, 3].map(i => `<input inputmode="numeric" maxlength="1" data-i="${i}" oninput="A.onOtp(this)" onkeydown="A.otpKey(event,this)">`).join('')}</div>
+      <div class="error" id="err"></div>
+      <div class="hint">Прототип: код <b>${otpCode}</b> — SMS пока не отправляются</div>
+      <div class="hint" id="resend">Отправить ещё раз через 30 с</div>
+    </div>`;
+
+  V.setup = () => {
+    const u = S.user || {};
+    return `
+    <div class="auth">
+      <h1>Расскажите о себе</h1>
+      <p class="lead">Чтобы поздравлять с днём рождения и присылать подходящие акции.</p>
+      <div class="field"><label>Имя (необязательно)</label><input class="input" id="nm" value="${esc(u.name || '')}" placeholder="Как к вам обращаться"></div>
+      <div class="field"><label>Дата рождения</label><input class="input" id="bd" type="date" value="${u.birthday || ''}"></div>
+      <div class="field"><label>Пол</label><div class="seg" id="sx">
+        <button class="${u.gender === 'f' ? 'on' : ''}" onclick="A.pickSex('f')">Женский</button>
+        <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
+      <div class="bonus-note">🎁 +${WELCOME_BONUS} бонусов за заполненный профиль</div>
+      <div class="error" id="err"></div>
+      <div class="spacer"></div>
+      <button class="btn main" onclick="A.saveSetup()">Продолжить</button>
+    </div>`;
+  };
+
+  const SLIDES = [
+    { art: '🤝', t: 'Один клуб на два места', d: 'Покупайте в WeDrink и DearBox — бонусы и уровень общие.' },
+    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: от 6% до 10%. Уровень никогда не понижается, бонусы не сгорают.' },
+    { art: '🎁', t: 'Сундуки и персонажи', d: 'На каждом уровне — сундук: новый персонаж в коллекцию и подарок.' },
+  ];
+  let slide = 0;
+  V.onboarding = () => {
+    const s = SLIDES[slide];
+    return `
+    <div class="auth">
+      <div style="text-align:right"><button class="link" onclick="A.finishOnboarding()">Пропустить</button></div>
+      <div class="slide"><div class="art">${s.art}</div><h1>${s.t}</h1><p class="lead">${s.d}</p></div>
+      <div class="spacer"></div>
+      <div class="dots">${SLIDES.map((_, i) => `<i class="${i === slide ? 'on' : ''}"></i>`).join('')}</div>
+      <button class="btn main" onclick="A.nextSlide()">${slide < SLIDES.length - 1 ? 'Дальше' : 'Начать'}</button>
+    </div>`;
+  };
+
+  // ---------- Главная ----------
+  V.home = () => {
+    const c = cur(), n = nextLevel(), ready = chestReady();
+    const left = n ? Math.max(n.from - S.spent, 0) : 0;
+    const name = (S.user && S.user.name) ? ', ' + esc(S.user.name) : '';
+    return `
+    <div class="top">
+      <div><div class="brands"><span class="w">WeDrink</span> × <span class="d">DearBox</span></div><div class="hi">Привет${name} 👋</div></div>
+      <button class="icon-btn" onclick="A.go('events')" aria-label="Уведомления">🔔${ready ? '<i class="dot"></i>' : ''}</button>
+    </div>
+    <div class="install" id="install"><img src="icons/icon-192.png" alt=""><div id="installText"><b>Установите приложение</b>Иконка клуба на экране телефона</div>
+      <button id="installBtn" onclick="A.install()">Установить</button><button class="x" onclick="A.hideInstall()">✕</button></div>
+    <div class="pad">
+      <div class="hero">
+        <div class="char">${c.e}</div>
+        <div class="lvl">Уровень ${c.n} · ${c.name}</div>
+        <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
+        <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
+        <div class="row">
+          <div class="pill"><b>${c.cb}%</b><span>ваш кэшбэк</span></div>
+          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до уровня ${n.n} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
+        </div>
+        <button class="qrbtn" onclick="A.showQR()">📲 Показать QR на кассе</button>
+      </div>
+
+      ${n ? `<h2>${ready ? 'Сундук готов!' : 'Следующий сундук'}</h2>
+      <div class="card next tappable" onclick="${ready ? 'A.openChest()' : "A.go('collection')"}">
+        <div class="chest ${ready ? 'ready' : ''}">🎁</div>
+        <div><b>Сундук уровня ${n.n}</b><p>${ready ? 'Нажмите, чтобы открыть: новый персонаж и подарок.' : `Ещё ${fmt(left)} ₸ покупок — и откроете нового персонажа, кэшбэк ${n.cb}% и подарок.`}</p></div>
+        <div class="go">›</div>
+      </div>` : ''}
+
+      ${unreadGifts() ? `<div class="card next tappable" style="margin-top:12px" onclick="A.go('gifts')">
+        <div class="chest" style="background:#E3F5F2">🎀</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">›</div></div>` : ''}
+
+      <h2>Челленджи</h2>
+      <div class="scroll">${CHALLENGES.map(ch => {
+        const p = Math.min(S.ch[ch.id] || 0, ch.goal), done = p >= ch.goal;
+        return `<div class="ch tappable ${done ? 'done' : ''}" style="background:${ch.bg}" onclick="A.go('challenge/${ch.id}')">
+          <div class="t">${ch.e} ${ch.title}</div><div class="d">Награда: ${ch.reward}</div>
+          <div class="progress"><i style="width:${p / ch.goal * 100}%"></i></div>
+          <div class="m"><span>${done ? 'Выполнено ✓' : `${p} из ${ch.goal}`}</span><span>до ${ch.until}</span></div></div>`;
+      }).join('')}</div>
+
+      <h2>Акции</h2>
+      <div class="card next"><div class="chest" style="background:#FFE3EA">🎂</div>
+        <div><b>Неделя дня рождения</b><p>Кэшбэк 15% за неделю до и после вашего дня рождения.</p></div></div>
+      <div style="height:8px"></div>
+    </div>`;
+  };
+
+  // ---------- Меню ----------
+  let menuBrand = 'wd', menuCat = 'all', menuQuery = '', onlyFavs = false;
+  V.menu = () => {
+    const cats = MENU[menuBrand];
+    const q = menuQuery.trim().toLowerCase();
+    const blocks = cats.filter(([c]) => menuCat === 'all' || c === menuCat).map(([c, items]) => {
+      const list = items.filter(i => (!q || i[0].toLowerCase().includes(q)) && (!onlyFavs || S.favs.includes(i[0])));
+      return list.length ? `<div class="cat">${c}</div>` + list.map(itemRow).join('') : '';
+    }).join('');
+    return `
+    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Меню</div>
+      <button class="icon-btn" onclick="A.toggleFavs()" aria-label="Избранное">${onlyFavs ? '❤️' : '🤍'}</button></div>
+    <div class="pad">
+      <div class="search"><span>🔍</span><input id="q" placeholder="Найти напиток" value="${esc(menuQuery)}" oninput="A.searchMenu(this.value)"></div>
+      <div class="tabs" style="margin-top:12px"><button class="wd ${menuBrand === 'wd' ? 'on' : ''}" onclick="A.menuTab('wd')">WeDrink</button><button class="db ${menuBrand === 'db' ? 'on' : ''}" onclick="A.menuTab('db')">DearBox</button></div>
+      <div class="chips"><button class="${menuCat === 'all' ? 'on' : ''}" onclick="A.menuCat('all')">Все</button>${cats.map(([c]) => `<button class="${menuCat === c ? 'on' : ''}" onclick="A.menuCat(${JSON.stringify(c).replace(/"/g, '&quot;')})">${c}</button>`).join('')}</div>
+      <div id="menuList">${blocks || `<div class="empty"><div>${onlyFavs ? '🤍' : '🔍'}</div>${onlyFavs ? 'В избранном пока пусто.<br>Нажмите на сердечко у напитка.' : 'Ничего не нашли. Попробуйте другое название.'}</div>`}</div>
+    </div>`;
+  };
+  function itemRow(i) {
+    const [n, note, price, e, bg, from] = i, off = note === 'нет в наличии';
+    const key = JSON.stringify(n).replace(/"/g, '&quot;');
+    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${bg}">${e}</div>
+      <div><div class="n">${esc(n)}</div>${note ? `<div class="s ${off ? 'tag-off' : 'tag-hot'}">${note}</div>` : ''}<div class="p">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
+      <button class="fav" onclick="event.stopPropagation();A.fav(${key})">${S.favs.includes(n) ? '❤️' : '🤍'}</button></div>`;
+  }
+  function findItem(name) {
+    for (const b of ['wd', 'db']) for (const [c, items] of MENU[b]) for (const i of items) if (i[0] === name) return { i, b, c };
+  }
+
+  // ---------- Персонажи ----------
+  V.collection = () => `
+    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Персонажи</div></div>
+    <div class="pad">
+      <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Новый персонаж — в сундуке следующего уровня.</p>
+      <div class="coll">${LEVELS.map(l => l.n <= S.opened
+        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e">${l.e}</div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
+        : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
+      <h2>Уровни клуба</h2>
+      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
+      <p class="muted small" style="margin:10px 4px">Уровень зависит от суммы всех покупок в WeDrink и DearBox и никогда не понижается.</p>
+    </div>`;
+
+  // ---------- История ----------
+  let histFilter = 'all';
+  V.history = () => {
+    const list = S.hist.filter(h => histFilter === 'all' || h.brand === histFilter);
+    return `
+    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">История</div>
+      <button class="icon-btn" onclick="A.go('events')">🔔</button></div>
+    <div class="pad">
+      <div class="chips">${[['all', 'Все'], ['wd', 'WeDrink'], ['db', 'DearBox']].map(([k, t]) => `<button class="${histFilter === k ? 'on' : ''}" onclick="A.histFilter('${k}')">${t}</button>`).join('')}</div>
+      <div class="card list" style="margin-top:12px">${list.length ? list.map(h => `
+        <div class="r"><div class="grow"><span class="brand-dot" style="background:${h.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(h.place)}
+          <div class="w">${h.at} · чек ${fmt(h.sum)} ₸</div></div>
+          <div style="text-align:right">${h.plus ? `<div class="plus">+${fmt(h.plus)}</div>` : ''}${h.minus ? `<div class="minus">−${fmt(h.minus)}</div>` : ''}</div></div>`).join('')
+        : '<div class="empty"><div>🧾</div>Покупок пока нет.<br>Покажите QR на кассе — и они появятся здесь.</div>'}</div>
+    </div>`;
+  };
+
+  V.events = () => `${bar('Уведомления')}
+    <div class="pad"><div class="card list">${S.events.length ? S.events.slice().reverse().map(e => `
+      <div class="r"><div class="ic">${e.e}</div><div class="grow">${esc(e.text)}<div class="w">${e.at}</div></div></div>`).join('')
+      : '<div class="empty"><div>🔔</div>Пока тихо.</div>'}</div></div>`;
+
+  // ---------- Челлендж ----------
+  V.challenge = id => {
+    const ch = CHALLENGES.find(c => c.id === id); if (!ch) return V.home();
+    const p = Math.min(S.ch[id] || 0, ch.goal), done = p >= ch.goal;
+    return `${bar('Челлендж')}
+    <div class="pad">
+      <div class="hero" style="background:${ch.bg}"><div style="font-size:54px">${ch.e}</div>
+        <div style="font-size:26px;font-weight:900;margin-top:8px">${ch.title}</div>
+        <div class="progress" style="margin-top:16px;height:10px"><i style="width:${p / ch.goal * 100}%"></i></div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:700;font-size:14px"><span>${done ? 'Выполнено ✓' : `${p} из ${ch.goal}`}</span><span>до ${ch.until}</span></div></div>
+      <div class="card list" style="margin-top:14px">
+        <div class="r"><div class="ic">🎯</div><div class="grow">Условие<div class="w" style="font-size:14px;color:var(--ink)">${ch.cond}</div></div></div>
+        <div class="r"><div class="ic">🎁</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${ch.reward}</div></div></div>
+        <div class="r"><div class="ic">ℹ️</div><div class="grow">Челленджи не влияют на уровень — он зависит только от суммы покупок.</div></div>
+      </div>
+    </div>`;
+  };
+
+  // ---------- Подарки ----------
+  V.gifts = () => `${bar('Мои подарки', 'profile')}
+    <div class="pad">${S.gifts.length ? S.gifts.map(g => `
+      <div class="card gift ${g.used ? 'used' : 'tappable'}" style="margin-bottom:10px" ${g.used ? '' : `onclick="A.showGift('${g.id}')"`}>
+        <div class="ge">${g.e}</div><div class="grow"><b>${esc(g.title)}</b><div class="muted small" style="margin-top:3px">${g.brand} · до ${g.until}</div></div>
+        <span class="badge ${g.used ? 'gray' : ''}">${g.used ? 'получен' : 'активен'}</span></div>`).join('')
+      : '<div class="empty"><div>🎀</div>Подарков пока нет.<br>Они появляются при открытии сундука.</div>'}</div>`;
+
+  // ---------- Профиль ----------
+  V.profile = () => {
+    const u = S.user || {};
+    const row = (ic, t, act, right) => `<div class="r tappable" onclick="${act}"><div class="ic">${ic}</div><div class="grow">${t}</div>${right || '<span class="go">›</span>'}</div>`;
+    return `
+    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Профиль</div></div>
+    <div class="pad">
+      <div class="card next tappable" style="margin-top:8px" onclick="A.go('edit')">
+        <div class="chest" style="background:#E3F5F2;font-size:32px">${cur().e}</div>
+        <div><b>${esc(u.name || 'Гость клуба')}</b><p>${phoneMask(u.phone)}${u.telegram ? ' · Telegram ✓' : ''}</p></div><div class="go">›</div></div>
+      <div class="card list" style="margin-top:12px">
+        ${row('🎀', 'Мои подарки', "A.go('gifts')", unreadGifts() ? `<span class="badge">${unreadGifts()}</span>` : '')}
+        ${row('❤️', 'Избранные напитки', 'A.openFavs()', `<span class="muted small">${S.favs.length}</span>`)}
+        ${row('🤝', 'Пригласить друга', "A.go('invite')")}
+        ${row('💬', 'Книга жалоб и предложений', "A.go('feedback')")}
+      </div>
+      <div class="card list" style="margin-top:12px">
+        ${row('🔔', 'Уведомления', "A.go('settings')")}
+        ${row('📜', 'Правила клуба', "A.go('rules')")}
+        ${row('📞', 'Контакты точек', 'A.contacts()')}
+      </div>
+      <h2>Демо <span class="demo-tag">только в прототипе</span></h2>
+      <div class="card list">
+        ${row('🧾', 'Сымитировать покупку в WeDrink', "A.simulate('wd')")}
+        ${row('🧾', 'Сымитировать покупку в DearBox', "A.simulate('db')")}
+        ${row('♻️', 'Сбросить и начать заново', 'A.reset()')}
+      </div>
+      <button class="btn ghost" style="margin-top:16px" onclick="A.logout()">Выйти</button>
+      <p class="muted small" style="text-align:center;margin:14px 0 6px">Клуб WeDrink × DearBox · прототип</p>
+    </div>`;
+  };
+
+  V.edit = () => {
+    const u = S.user || {};
+    return `${bar('Мои данные', 'profile')}
+    <div class="pad">
+      <div class="field"><label>Имя</label><input class="input" id="nm" value="${esc(u.name || '')}" placeholder="Как к вам обращаться"></div>
+      <div class="field"><label>Телефон</label><input class="input" value="${A.prettyPhone(u.phone || '')}" disabled></div>
+      <div class="field"><label>Дата рождения</label><input class="input" id="bd" type="date" value="${u.birthday || ''}"></div>
+      <div class="field"><label>Пол</label><div class="seg" id="sx">
+        <button class="${u.gender === 'f' ? 'on' : ''}" onclick="A.pickSex('f')">Женский</button>
+        <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
+      <div class="field"><label>Telegram</label>
+        <button class="btn ${u.telegram ? 'ghost' : 'tg'}" onclick="A.linkTg()">${u.telegram ? 'Telegram привязан ✓' : 'Привязать Telegram'}</button></div>
+      <button class="btn main" style="margin-top:22px" onclick="A.saveEdit()">Сохранить</button>
+    </div>`;
+  };
+
+  V.invite = () => `${bar('Пригласить друга', 'profile')}
+    <div class="pad">
+      <div class="hero"><div style="font-size:48px">🤝</div>
+        <div style="font-size:24px;font-weight:900;margin-top:6px">+${REFERRAL_BONUS} бонусов за друга</div>
+        <div class="cap" style="font-size:14px;margin-top:8px;line-height:1.4">Начислим, когда друг зарегистрируется по вашей ссылке и сделает первую покупку.</div></div>
+      <div class="card" style="margin-top:14px;text-align:center">
+        <div class="muted small">Ваш код приглашения</div><div class="code" style="margin-top:6px">${clientCode().replace('WD', 'FR')}</div>
+        <div class="qr" id="refqr" style="width:180px;height:180px"></div>
+        <div class="muted small">Друг может отсканировать QR с вашего экрана</div></div>
+      <button class="btn brand" style="margin-top:14px" onclick="A.shareInvite()">Поделиться ссылкой</button>
+      <div class="card list" style="margin-top:14px"><div class="r"><div class="grow">Приглашено друзей</div><b>0</b></div><div class="r"><div class="grow">Получено бонусов</div><b>0</b></div></div>
+    </div>`;
+
+  V.feedback = () => `${bar('Книга жалоб и предложений', 'profile')}
+    <div class="pad">
+      <div class="chat" id="chat">${S.chat.map(m => `<div class="msg ${m.from}">${esc(m.text)}<div class="t">${m.from === 'them' ? 'Владелец · ' : ''}${m.at}</div></div>`).join('')}</div>
+      <div class="composer"><textarea id="fb" placeholder="Напишите сообщение"></textarea><button onclick="A.sendFb()" aria-label="Отправить">➤</button></div>
+    </div>`;
+
+  V.settings = () => `${bar('Уведомления', 'profile')}
+    <div class="pad">
+      <div class="card list">
+        <div class="r"><div class="ic">📱</div><div class="grow">Push-уведомления<div class="w">Бонусы, сундуки и акции на экране телефона</div></div><button class="switch ${S.notif.push ? 'on' : ''}" onclick="A.togglePush()"></button></div>
+        <div class="r"><div class="ic">✈️</div><div class="grow">Telegram<div class="w">Важные уведомления в Telegram-бот клуба</div></div><button class="switch ${S.notif.tg ? 'on' : ''}" onclick="A.toggleTg()"></button></div>
+      </div>
+      <p class="muted small" style="margin:12px 4px;line-height:1.5">На iPhone push-уведомления работают, только если приложение добавлено на экран «Домой» (iOS 16.4 и новее). История всегда сохраняется в разделе «Уведомления».</p>
+    </div>`;
+
+  V.rules = () => `${bar('Правила клуба', S.user ? 'profile' : 'welcome')}
+    <div class="pad doc"><div class="card">
+      <h3 style="margin-top:0">Клуб и бренды</h3><p>Клуб общий для WeDrink и DearBox: один аккаунт, один бонусный баланс и один уровень.</p>
+      <h3>Бонусы</h3><ul><li>1 бонус = 1 тенге.</li><li>Кэшбэк начисляется на часть покупки, оплаченную деньгами.</li><li>Бонусами можно оплатить до 100% покупки.</li><li>Бонусы не сгорают и действуют в обоих брендах.</li></ul>
+      <h3>Уровни</h3><ul>${LEVELS.map(l => `<li>Уровень ${l.n} — от ${fmt(l.from)} ₸ покупок: кэшбэк ${l.cb}%</li>`).join('')}</ul>
+      <p>Уровень зависит от общей суммы покупок за всё время и не понижается.</p>
+      <h3>Сундуки и подарки</h3><p>При переходе на новый уровень вы получаете сундук: новый персонаж, новый кэшбэк и подарок. Срок действия подарка указан в разделе «Мои подарки».</p>
+      <h3>Приглашения</h3><p>За друга, который зарегистрировался по вашей ссылке и сделал первую покупку, начисляется ${REFERRAL_BONUS} бонусов.</p>
+      <h3>Данные</h3><p>Мы храним номер телефона, дату рождения и пол, чтобы начислять бонусы и присылать персональные акции. Данные не передаются третьим лицам.</p>
+      <p class="muted small" style="margin-top:14px">Черновик правил для прототипа — окончательный текст утверждает владелец.</p>
+    </div></div>`;
+
+  // ---------- Шторки ----------
+  function modal(html, center) {
+    closeModal();
+    const m = document.createElement('div'); m.className = 'modal' + (center ? ' center' : ''); m.id = 'modal';
+    m.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
+    m.addEventListener('click', e => { if (e.target === m && !m.dataset.lock) closeModal(); });
+    document.body.appendChild(m); return m;
+  }
+  function closeModal() { const m = $('#modal'); if (m) m.remove(); }
+  function drawQR(el, seedStr, size) {
+    const N = 25; el.style.gridTemplateColumns = `repeat(${N},1fr)`; let seed = 0;
+    for (const ch of seedStr) seed = (seed * 31 + ch.charCodeAt(0)) % 233280;
+    const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; let html = '';
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const f = (a, b) => x >= a && x < a + 7 && y >= b && y < b + 7; let on;
+      if (f(0, 0) || f(N - 7, 0) || f(0, N - 7)) { const fx = x < 7 ? x : x - (N - 7), fy = y < 7 ? y : y - (N - 7); on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4); }
+      else on = rnd() > .5;
+      html += `<i class="${on ? '' : 'o'}"></i>`;
+    }
+    el.innerHTML = html;
+  }
+
+  // ---------- Действия ----------
+  const A = window.A = {
+    go, back, toast,
+    prettyPhone(p) { p = (p || '').padEnd(10, '_'); return `+7 (${p.slice(0, 3)}) ${p.slice(3, 6)}-${p.slice(6, 8)}-${p.slice(8, 10)}`.replace(/_/g, '_'); },
+    onPhone(el) {
+      // «+7» в начале поля — код страны; без него 7 или 8 считаем кодом страны, только если цифр больше 10
+      let d = el.value.replace(/\D/g, '');
+      if (el.value.trim().startsWith('+7') || (d.length > 10 && /^[78]/.test(d))) d = d.slice(1);
+      d = d.slice(0, 10);
+      pendingPhone = d; el.value = d ? A.prettyPhone(d).replace(/[-_ ()]+$/, '') : '+7 ';
+      $('#sendBtn').disabled = d.length !== 10; $('#err').textContent = '';
+    },
+    sendCode() {
+      if (!/^7\d{9}$/.test(pendingPhone)) { $('#err').textContent = 'Проверьте номер: казахстанский мобильный начинается с +7 7…'; return; }
+      otpCode = String(1000 + Math.floor(Math.random() * 9000)); go('otp');
+    },
+    onOtp(el) {
+      el.value = el.value.replace(/\D/g, '').slice(0, 1);
+      const inputs = [...document.querySelectorAll('.otp input')];
+      if (el.value && +el.dataset.i < 3) inputs[+el.dataset.i + 1].focus();
+      const code = inputs.map(i => i.value).join('');
+      if (code.length === 4) {
+        if (code === otpCode) { login({ phone: pendingPhone, telegram: false }); }
+        else { $('#err').textContent = 'Неверный код. Попробуйте ещё раз.'; inputs.forEach(i => (i.value = '')); inputs[0].focus(); }
+      }
+    },
+    otpKey(e, el) { if (e.key === 'Backspace' && !el.value && +el.dataset.i > 0) document.querySelectorAll('.otp input')[+el.dataset.i - 1].focus(); },
+    tgLogin() {
+      modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Вход через Telegram</h3>
+        <p>В рабочей версии откроется Telegram: нужно нажать «Подтвердить», и бот передаст номер телефона.</p>
+        <button class="btn tg" style="margin-top:18px" onclick="A.tgConfirm()">Подтвердить (демо)</button></div>`);
+    },
+    tgConfirm() { closeModal(); login({ phone: '7071234567', telegram: true }); },
+    pickSex(s) { document.querySelectorAll('#sx button').forEach((b, i) => b.classList.toggle('on', (i === 0 ? 'f' : 'm') === s)); A._sex = s; },
+    saveSetup() {
+      const bd = $('#bd').value, sx = A._sex || (S.user && S.user.gender);
+      if (!bd || !sx) { $('#err').textContent = 'Укажите дату рождения и пол — за это начислим бонусы'; return; }
+      Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bd, gender: sx });
+      S.profileDone = true; S.balance += WELCOME_BONUS;
+      S.events.push({ e: '🎉', text: `Приветственные +${WELCOME_BONUS} бонусов за профиль`, at: now() });
+      save(); go('onboarding');
+    },
+    nextSlide() { if (slide < SLIDES.length - 1) { slide++; render(); } else A.finishOnboarding(); },
+    finishOnboarding() { S.onboarded = true; save(); go('home'); setTimeout(() => toast(`🎉 +${WELCOME_BONUS} бонусов за профиль!`), 400); },
+
+    showQR() {
+      const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><h3>Ваш QR-код</h3>
+        <p>Покажите кассиру в WeDrink или DearBox — бонусы начислятся после оплаты.</p>
+        <div class="qr" id="qrc"></div><div class="code">${clientCode()}</div>
+        <p class="small">Баланс: <b style="color:var(--ink)">${fmt(S.balance)} бонусов</b> · кэшбэк ${cur().cb}%</p></div>`);
+      drawQR(m.querySelector('#qrc'), clientCode());
+      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+    },
+    close: closeModal,
+    openChest() {
+      const n = nextLevel(); if (!n || !chestReady()) return;
+      const m = modal(`<div id="chestStage"><h3>У вас новый сундук!</h3><p>Нажмите на сундук, чтобы открыть</p>
+        <div class="big-chest" id="bigChest" onclick="A.crack()">🎁</div></div>`, true);
+      m.dataset.lock = '1';
+    },
+    crack() {
+      const c = $('#bigChest'); if (!c || c.classList.contains('shake')) return; c.classList.add('shake');
+      setTimeout(() => {
+        S.opened++; const l = cur();
+        const gift = { id: 'g' + Date.now(), e: l.gift.e, title: l.gift.title, brand: l.gift.brand, until: '31.01', code: 'GF-' + Math.floor(1000 + Math.random() * 9000), used: false };
+        S.gifts.unshift(gift);
+        S.events.push({ e: '⬆️', text: `Новый уровень ${l.n} — ${l.name}`, at: now() }, { e: '🎁', text: `Подарок уровня: ${l.gift.title}`, at: now() });
+        save();
+        const colors = ['#12A89D', '#1E3FB4', '#FFC531', '#FF5A7A', '#19B37D'];
+        const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
+        $('#modal .sheet').innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
+          <h3>Уровень ${l.n}!</h3><div class="big-e">${l.e}</div><b style="font-size:20px">${l.name}</b>
+          <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
+          <div class="gift-box">${gift.e} Подарок: ${gift.title} · ${gift.brand}</div>
+          <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
+      }, 900);
+    },
+    charCard(n) {
+      const l = LEVELS[n - 1];
+      modal(`<div style="text-align:center"><div class="big-e">${l.e}</div><h3>${l.name}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
+        <div class="gift-box">${l.gift.e} Подарок уровня: ${l.gift.title}</div></div>`);
+    },
+    showGift(id) {
+      const g = S.gifts.find(x => x.id === id); if (!g) return;
+      const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><div style="font-size:60px">${g.e}</div><h3>${esc(g.title)}</h3>
+        <p>${g.brand} · действует до ${g.until}. Покажите код кассиру.</p><div class="qr" id="gqr" style="width:170px;height:170px"></div><div class="code">${g.code}</div>
+        <button class="btn ghost" style="margin-top:16px" onclick="A.useGift('${g.id}')">Кассир отметил — подарок получен</button></div>`);
+      drawQR(m.querySelector('#gqr'), g.code);
+    },
+    useGift(id) { const g = S.gifts.find(x => x.id === id); if (g) g.used = true; save(); closeModal(); render(); toast('Приятного! 🎉'); },
+
+    menuTab(b) { menuBrand = b; menuCat = 'all'; render(); },
+    menuCat(c) { menuCat = c; render(); },
+    searchMenu(v) { menuQuery = v; const pos = $('#q').selectionStart; render(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); },
+    toggleFavs() { onlyFavs = !onlyFavs; render(); },
+    openFavs() { onlyFavs = true; menuQuery = ''; menuCat = 'all'; go('menu'); },
+    fav(n) { const i = S.favs.indexOf(n); i >= 0 ? S.favs.splice(i, 1) : S.favs.push(n); save(); render(); toast(i >= 0 ? 'Убрано из избранного' : 'Добавлено в избранное ❤️'); },
+    item(n) {
+      const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from] = f.i, liked = S.favs.includes(name);
+      const key = JSON.stringify(name).replace(/"/g, '&quot;');
+      modal(`<div style="background:${bg};border-radius:22px;height:170px;display:grid;place-items:center;font-size:96px">${e}</div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:16px">
+          <div><div class="muted small" style="font-weight:700">${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${f.c}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
+          <div style="font-size:22px;font-weight:900;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
+        ${note ? `<p class="${note === 'нет в наличии' ? 'tag-off' : 'tag-hot'}">${note === 'хит' ? '🔥 Хит продаж' : 'Сейчас нет в наличии'}</p>` : ''}
+        <p>Кэшбэк на вашем уровне: <b style="color:var(--wd)">≈ ${fmt(price * cur().cb / 100)} бонусов</b>${from ? ' (за минимальный размер)' : ''}.</p>
+        <button class="btn ${liked ? 'ghost' : 'main'}" style="margin-top:16px" onclick="A.fav(${key});A.close()">${liked ? 'Убрать из избранного' : '❤️ В избранное'}</button>`);
+    },
+    histFilter(f) { histFilter = f; render(); },
+
+    simulate(brand) {
+      const amount = brand === 'wd' ? 4000 : 3500, c = cur(), bonus = Math.round(amount * c.cb / 100);
+      const wasReady = chestReady();
+      S.spent += amount; S.balance += bonus;
+      S.hist.unshift({ brand, place: brand === 'wd' ? 'WeDrink' : 'DearBox · Назарбаева 180', at: now(), sum: amount, plus: bonus, minus: 0 });
+      S.events.push({ e: '💰', text: `Начислено +${bonus} бонусов (${brand === 'wd' ? 'WeDrink' : 'DearBox'})`, at: now() });
+      S.ch.visits3 = Math.min((S.ch.visits3 || 0) + 1, 3);
+      if (brand === 'db' || (S.hist.some(h => h.brand === 'wd') && S.hist.some(h => h.brand === 'db'))) S.ch.both = 2;
+      if (!wasReady && chestReady()) S.events.push({ e: '🎁', text: 'У вас новый сундук!', at: now() });
+      save(); toast(`+${bonus} бонусов за покупку на ${fmt(amount)} ₸`);
+      if (chestReady()) setTimeout(() => go('home'), 600); else render();
+    },
+    reset() { if (!confirm('Сбросить все данные прототипа на этом телефоне?')) return; S = fresh(); save(); slide = 0; go('welcome'); },
+    logout() { if (!confirm('Выйти из клуба на этом телефоне?')) return; S = fresh(); save(); slide = 0; go('welcome'); },
+    saveEdit() {
+      Object.assign(S.user, { name: $('#nm').value.trim(), birthday: $('#bd').value || S.user.birthday, gender: A._sex || S.user.gender });
+      save(); toast('Сохранено'); back('profile');
+    },
+    linkTg() { S.user.telegram = !S.user.telegram; S.notif.tg = S.user.telegram; save(); render(); toast(S.user.telegram ? 'Telegram привязан (демо)' : 'Telegram отвязан'); },
+    togglePush() {
+      if (S.notif.push) { S.notif.push = false; save(); render(); return; }
+      if (!('Notification' in window)) { toast('Сначала добавьте приложение на экран «Домой»'); return; }
+      Notification.requestPermission().then(p => {
+        S.notif.push = p === 'granted'; save(); render();
+        toast(p === 'granted' ? 'Уведомления включены' : 'Разрешение не выдано — включите в настройках телефона');
+      });
+    },
+    toggleTg() { S.notif.tg = !S.notif.tg; if (S.notif.tg) S.user.telegram = true; save(); render(); },
+    sendFb() {
+      const t = $('#fb'), text = t.value.trim(); if (!text) { toast('Напишите сообщение'); return; }
+      S.chat.push({ from: 'me', text, at: now() }); save(); render();
+      setTimeout(() => {
+        S.chat.push({ from: 'them', text: 'Спасибо, что написали! Разберёмся и ответим здесь же. (демо-ответ)', at: now() });
+        save(); if (location.hash === '#/feedback') render();
+      }, 1800);
+    },
+    shareInvite() {
+      const url = location.origin + location.pathname + '?ref=' + clientCode().replace('WD', 'FR');
+      const text = `Присоединяйся к клубу WeDrink × DearBox — кэшбэк и подарки: ${url}`;
+      if (navigator.share) navigator.share({ title: 'Клуб WeDrink × DearBox', text, url }).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Ссылка скопирована'), () => toast(url));
+      else toast(url);
+    },
+    contacts() {
+      modal(`<h3>Контакты</h3><div class="list" style="margin-top:8px">
+        <div class="r"><div class="ic" style="background:#E3F5F2">🧋</div><div class="grow"><b>WeDrink</b><div class="w">Мороженое, чай и кофе</div></div><a class="link" href="tel:+77272569999">Позвонить</a></div>
+        <div class="r"><div class="ic" style="background:#E5EAFB">🧋</div><div class="grow"><b>DearBox</b><div class="w">Пр. Назарбаева, 180, Уральск · 11:00–23:00</div></div><a class="link" href="tel:+77058044443">Позвонить</a></div>
+      </div>`);
+    },
+    install() {
+      if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(c => { deferredPrompt = null; if (c.outcome === 'accepted') A.hideInstall(); }); }
+      else toast('Нажмите «Поделиться» ⬆️ → «На экран Домой»');
+    },
+    hideInstall() { S.installHidden = true; save(); const i = $('#install'); if (i) i.classList.remove('on'); },
+    render: () => render(),
+  };
+
+  function login(u) {
+    S = fresh(); S.user = Object.assign({ createdAt: now() }, u); seedDemo(); save();
+    go('setup');
+  }
+
+  // ---------- Маршруты ----------
+  const TABS = [['home', '🏠', 'Главная'], ['menu', '🧋', 'Меню'], ['collection', '🐣', 'Персонажи'], ['history', '🧾', 'История'], ['profile', '👤', 'Профиль']];
+  const PUBLIC = ['welcome', 'phone', 'otp', 'rules'];
+  function render() {
+    let [route, arg] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
+    if (!S.user && !PUBLIC.includes(route)) route = 'welcome';
+    else if (S.user && !S.profileDone && route !== 'rules') route = 'setup';
+    else if (S.user && S.profileDone && !S.onboarded && route !== 'rules') route = 'onboarding';
+    else if (S.user && ['welcome', 'phone', 'otp', 'setup', 'onboarding'].includes(route)) route = 'home';
+    if (route === 'otp' && !otpCode) route = 'phone';
+    const view = V[route] ? V[route](arg) : V.home();
+    const isTab = TABS.some(t => t[0] === route);
+    const app = $('#app');
+    app.className = 'app' + (isTab ? ' with-nav' : '');
+    app.innerHTML = `<div id="view">${view}</div>` + (isTab ? `<nav class="tabbar">${TABS.map(([k, i, t]) =>
+      `<button class="${k === route ? 'on' : ''}" onclick="A.go('${k}')"><span class="i">${i}</span>${t}</button>`).join('')}</nav>` : '');
+    if (route === 'invite') drawQR($('#refqr'), clientCode() + 'ref');
+    if (route === 'feedback') { const c = $('#chat'); window.scrollTo(0, document.body.scrollHeight); }
+    if (route === 'otp') { const f = document.querySelector('.otp input'); if (f) f.focus(); startResend(); }
+    if (route === 'home') showInstallHint();
+    document.title = 'Клуб WeDrink × DearBox';
+  }
+  let resendTimer;
+  function startResend() {
+    clearInterval(resendTimer); let s = 30;
+    resendTimer = setInterval(() => {
+      const el = $('#resend'); if (!el) return clearInterval(resendTimer);
+      s--; if (s > 0) el.textContent = `Отправить ещё раз через ${s} с`;
+      else { clearInterval(resendTimer); el.innerHTML = '<button class="link" onclick="A.sendCode()">Отправить код ещё раз</button>'; }
+    }, 1000);
+  }
+  let lastRoute = '';
+  window.addEventListener('hashchange', () => { closeModal(); render(); const r = location.hash; if (r !== lastRoute) window.scrollTo(0, 0); lastRoute = r; });
+
+  // ---------- PWA ----------
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  let deferredPrompt = null;
+  function showInstallHint() {
+    const el = $('#install'); if (!el || standalone || S.installHidden) return;
+    if (deferredPrompt) el.classList.add('on');
+    else if (isIOS) { $('#installText').innerHTML = '<b>Добавьте на экран «Домой»</b>В Safari: «Поделиться» ⬆️ → «На экран Домой»'; $('#installBtn').style.display = 'none'; el.classList.add('on'); }
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; showInstallHint(); });
+  window.addEventListener('appinstalled', () => A.hideInstall());
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+  render();
+})();
