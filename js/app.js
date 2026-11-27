@@ -19,6 +19,61 @@
     { id: 'super', e: '🍹', title: 'Хит недели', reward: 'Кэшбэк ×2 на покупку', cond: 'Попробуйте «Суперфруктовый чай» в WeDrink.', goal: 1, until: '01.12', bg: 'linear-gradient(135deg,#F2A23A,#E8870E)' },
   ];
 
+  // ---------- Сервер ----------
+  // Адрес из js/config.js; для проверки можно переопределить: localStorage 'club:api'
+  const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+  const API_BASE = (store.get('club:api') || window.CLUB_API || '').replace(/\/$/, '');
+  const LIVE = !!API_BASE;
+  let session = store.get('club:session');
+  const refFromLink = new URLSearchParams(location.search).get('ref');
+  if (refFromLink) store.set('club:ref', refFromLink.slice(0, 16));
+
+  async function api(path, opts = {}) {
+    let res;
+    try {
+      res = await fetch(API_BASE + path, { method: opts.method || 'GET',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, session ? { Authorization: 'Bearer ' + session } : {}),
+        body: opts.body ? JSON.stringify(opts.body) : undefined });
+    } catch (e) { throw new Error('Нет связи с сервером. Проверьте интернет.'); }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && session) { endSession(); throw new Error('Нужно войти заново'); }
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Ошибка сервера');
+    return data;
+  }
+  function endSession() { session = ''; store.set('club:session', ''); S = fresh(); save(); go('welcome'); }
+  const isoToLocal = iso => { if (!iso) return ''; const d = new Date(iso);
+    return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const isoDay = d => d ? d.slice(8, 10) + '.' + d.slice(5, 7) : '';
+
+  // Данные с сервера раскладываем в то же состояние, из которого рисуются экраны
+  async function sync() {
+    if (!LIVE || !session) return;
+    const [me, hist, events, gifts, chat, favs] = await Promise.all([
+      api('/me'), api('/me/history'), api('/me/events'), api('/me/gifts'), api('/me/chat'), api('/me/favorites')]);
+    S.user = { phone: me.phone, name: me.name, birthday: me.birthday, gender: me.gender, telegram: me.telegram };
+    S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
+    S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code };
+    S.hist = hist.map(h => ({ brand: h.brand, place: h.place, at: isoToLocal(h.at), sum: h.total,
+      plus: h.refunded ? 0 : h.cashback, minus: h.refunded ? 0 : h.bonus_used, refunded: h.refunded }));
+    S.events = events.slice().reverse().map(e => ({ e: e.emoji, text: e.text, at: isoToLocal(e.at) }));
+    S.gifts = gifts.filter(g => !g.expired || g.used).map(g => ({ id: g.id, e: g.emoji, title: g.title, brand: g.brand,
+      until: isoDay(g.valid_until), code: g.code, used: g.used }));
+    S.chat = chat.map(m => ({ from: m.author === 'client' ? 'me' : 'them', text: m.text, at: isoToLocal(m.at) }));
+    S.favs = favs;
+    save();
+  }
+  // Не перерисовываем экран, пока клиент что-то набирает — иначе текст сотрётся
+  const typing = () => { const el = document.activeElement; return !!el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !!el.value; };
+  function refresh() { if (LIVE && session) sync().then(() => { if (!typing()) render(); }).catch(e => toast(e.message)); }
+  async function afterLogin(token) {
+    session = token; store.set('club:session', token); store.set('club:ref', '');
+    const onboarded = S.onboarded; S = fresh(); S.onboarded = onboarded;
+    await sync();
+    if (S.profileDone) S.onboarded = true;     // старый клиент на новом телефоне — без повторного знакомства
+    save(); go(S.profileDone ? 'home' : 'setup');
+  }
+
   // ---------- Состояние ----------
   const KEY = 'club:v2';
   let S = load();
@@ -61,7 +116,8 @@
   const levelBySpent = s => [...LEVELS].reverse().find(l => s >= l.from);
   const cur = () => LEVELS[S.opened - 1];
   const nextLevel = () => LEVELS[S.opened];
-  const chestReady = () => levelBySpent(S.spent).n > S.opened;
+  const chestReady = () => LIVE ? !!(S.live && S.live.chest) : levelBySpent(S.spent).n > S.opened;
+  const cashbackNow = () => LIVE && S.live ? S.live.cashback : cur().cb;
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
   let toastTimer;
   function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -69,10 +125,11 @@
   function back(fallback) { if (history.length > 1) history.back(); else go(fallback || 'home'); }
   function bar(title, fallback) { return `<div class="bar"><button class="back" onclick="A.back('${fallback || 'home'}')" aria-label="Назад">‹</button><h1>${title}</h1></div>`; }
   function phoneMask(p) { return p ? `+7 ${p.slice(0, 3)} ••• ${p.slice(6, 8)} ${p.slice(8, 10)}` : ''; }
-  function clientCode() { const p = (S.user && S.user.phone) || '0000000000'; return 'WD-' + p.slice(2, 6) + '-' + p.slice(6, 10); }
+  function clientCode() { if (LIVE && S.live) return S.live.code; const p = (S.user && S.user.phone) || '0000000000'; return 'C' + p.slice(2, 10); }
+  function refCode() { return LIVE && S.live ? S.live.ref : 'FR' + ((S.user && S.user.phone) || '000000').slice(4, 10); }
 
   // ---------- Вход ----------
-  let pendingPhone = '', otpCode = '';
+  let pendingPhone = '', otpCode = '', otpSent = false;
   const V = {};
 
   V.welcome = () => `
@@ -109,7 +166,7 @@
       <p class="lead">Отправили на ${A.prettyPhone(pendingPhone)}</p>
       <div class="otp">${[0, 1, 2, 3].map(i => `<input inputmode="numeric" maxlength="1" data-i="${i}" oninput="A.onOtp(this)" onkeydown="A.otpKey(event,this)">`).join('')}</div>
       <div class="error" id="err"></div>
-      <div class="hint">Прототип: код <b>${otpCode}</b> — SMS пока не отправляются</div>
+      ${otpCode ? `<div class="hint">Проверочный режим: код <b>${otpCode}</b> — SMS пока не отправляются</div>` : ''}
       <div class="hint" id="resend">Отправить ещё раз через 30 с</div>
     </div>`;
 
@@ -152,7 +209,7 @@
   // ---------- Главная ----------
   V.home = () => {
     const c = cur(), n = nextLevel(), ready = chestReady();
-    const left = n ? Math.max(n.from - S.spent, 0) : 0;
+    const left = n ? (LIVE && S.live ? S.live.left : Math.max(n.from - S.spent, 0)) : 0;
     const name = (S.user && S.user.name) ? ', ' + esc(S.user.name) : '';
     return `
     <div class="top">
@@ -168,7 +225,7 @@
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
         <div class="row">
-          <div class="pill"><b>${c.cb}%</b><span>ваш кэшбэк</span></div>
+          <div class="pill"><b>${cashbackNow()}%</b><span>ваш кэшбэк</span></div>
           <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до уровня ${n.n} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
         </div>
         <button class="qrbtn" onclick="A.showQR()">📲 Показать QR на кассе</button>
@@ -254,7 +311,7 @@
       <div class="chips">${[['all', 'Все'], ['wd', 'WeDrink'], ['db', 'DearBox']].map(([k, t]) => `<button class="${histFilter === k ? 'on' : ''}" onclick="A.histFilter('${k}')">${t}</button>`).join('')}</div>
       <div class="card list" style="margin-top:12px">${list.length ? list.map(h => `
         <div class="r"><div class="grow"><span class="brand-dot" style="background:${h.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(h.place)}
-          <div class="w">${h.at} · чек ${fmt(h.sum)} ₸</div></div>
+          <div class="w">${h.at} · чек ${fmt(h.sum)} ₸${h.refunded ? ' · возврат' : ''}</div></div>
           <div style="text-align:right">${h.plus ? `<div class="plus">+${fmt(h.plus)}</div>` : ''}${h.minus ? `<div class="minus">−${fmt(h.minus)}</div>` : ''}</div></div>`).join('')
         : '<div class="empty"><div>🧾</div>Покупок пока нет.<br>Покажите QR на кассе — и они появятся здесь.</div>'}</div>
     </div>`;
@@ -312,14 +369,14 @@
         ${row('📜', 'Правила клуба', "A.go('rules')")}
         ${row('📞', 'Контакты точек', 'A.contacts()')}
       </div>
-      <h2>Демо <span class="demo-tag">только в прототипе</span></h2>
+      ${LIVE ? '' : `<h2>Демо <span class="demo-tag">только в прототипе</span></h2>
       <div class="card list">
         ${row('🧾', 'Сымитировать покупку в WeDrink', "A.simulate('wd')")}
         ${row('🧾', 'Сымитировать покупку в DearBox', "A.simulate('db')")}
         ${row('♻️', 'Сбросить и начать заново', 'A.reset()')}
-      </div>
+      </div>`}
       <button class="btn ghost" style="margin-top:16px" onclick="A.logout()">Выйти</button>
-      <p class="muted small" style="text-align:center;margin:14px 0 6px">Клуб WeDrink × DearBox · прототип</p>
+      <p class="muted small" style="text-align:center;margin:14px 0 6px">Клуб WeDrink × DearBox${LIVE ? '' : ' · демо-режим'}</p>
     </div>`;
   };
 
@@ -345,11 +402,11 @@
         <div style="font-size:24px;font-weight:900;margin-top:6px">+${REFERRAL_BONUS} бонусов за друга</div>
         <div class="cap" style="font-size:14px;margin-top:8px;line-height:1.4">Начислим, когда друг зарегистрируется по вашей ссылке и сделает первую покупку.</div></div>
       <div class="card" style="margin-top:14px;text-align:center">
-        <div class="muted small">Ваш код приглашения</div><div class="code" style="margin-top:6px">${clientCode().replace('WD', 'FR')}</div>
+        <div class="muted small">Ваш код приглашения</div><div class="code" style="margin-top:6px">${refCode()}</div>
         <div class="qr" id="refqr" style="width:180px;height:180px"></div>
         <div class="muted small">Друг может отсканировать QR с вашего экрана</div></div>
       <button class="btn brand" style="margin-top:14px" onclick="A.shareInvite()">Поделиться ссылкой</button>
-      <div class="card list" style="margin-top:14px"><div class="r"><div class="grow">Приглашено друзей</div><b>0</b></div><div class="r"><div class="grow">Получено бонусов</div><b>0</b></div></div>
+      <div class="card list" style="margin-top:14px"><div class="r"><div class="grow">Приглашено друзей</div><b id="invN">${(S.invite && S.invite.invited) || 0}</b></div><div class="r"><div class="grow">Получено бонусов</div><b id="invE">${(S.invite && S.invite.earned) || 0}</b></div></div>
     </div>`;
 
   V.feedback = () => `${bar('Книга жалоб и предложений', 'profile')}
@@ -388,17 +445,24 @@
     document.body.appendChild(m); return m;
   }
   function closeModal() { const m = $('#modal'); if (m) m.remove(); }
-  function drawQR(el, seedStr, size) {
-    const N = 25; el.style.gridTemplateColumns = `repeat(${N},1fr)`; let seed = 0;
-    for (const ch of seedStr) seed = (seed * 31 + ch.charCodeAt(0)) % 233280;
-    const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; let html = '';
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const f = (a, b) => x >= a && x < a + 7 && y >= b && y < b + 7; let on;
-      if (f(0, 0) || f(N - 7, 0) || f(0, N - 7)) { const fx = x < 7 ? x : x - (N - 7), fy = y < 7 ? y : y - (N - 7); on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4); }
-      else on = rnd() > .5;
-      html += `<i class="${on ? '' : 'o'}"></i>`;
-    }
-    el.innerHTML = html;
+  // Настоящий QR-код (библиотека qrcode-generator): касса считывает из него код клиента или подарка
+  function drawQR(el, text) {
+    if (!el) return;
+    const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+    const N = qr.getModuleCount(); let html = '';
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) html += `<i class="${qr.isDark(y, x) ? '' : 'o'}"></i>`;
+    el.style.gridTemplateColumns = `repeat(${N},1fr)`; el.innerHTML = html;
+  }
+
+  function showReveal(l, gift) {
+    const colors = ['#12A89D', '#1E3FB4', '#FFC531', '#FF5A7A', '#19B37D'];
+    const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
+    const sheet = $('#modal .sheet'); if (!sheet) return;
+    sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
+      <h3>Уровень ${l.n}!</h3><div class="big-e">${l.e}</div><b style="font-size:20px">${l.name}</b>
+      <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
+      <div class="gift-box">${gift.e} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}</div>
+      <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
   }
 
   // ---------- Действия ----------
@@ -415,6 +479,12 @@
     },
     sendCode() {
       if (!/^7\d{9}$/.test(pendingPhone)) { $('#err').textContent = 'Проверьте номер: казахстанский мобильный начинается с +7 7…'; return; }
+      if (LIVE) {
+        api('/auth/sms/start', { method: 'POST', body: { phone: pendingPhone } })
+          .then(r => { otpCode = r.dev_code || ''; otpSent = true; if ((location.hash || '') === '#/otp') render(); else go('otp'); })
+          .catch(e => { const err = $('#err'); if (err) err.textContent = e.message; else toast(e.message); });
+        return;
+      }
       otpCode = String(1000 + Math.floor(Math.random() * 9000)); go('otp');
     },
     onOtp(el) {
@@ -422,6 +492,13 @@
       const inputs = [...document.querySelectorAll('.otp input')];
       if (el.value && +el.dataset.i < 3) inputs[+el.dataset.i + 1].focus();
       const code = inputs.map(i => i.value).join('');
+      if (code.length === 4 && LIVE) {
+        inputs.forEach(i => (i.disabled = true));
+        api('/auth/sms/verify', { method: 'POST', body: { phone: pendingPhone, code, ref: store.get('club:ref') } })
+          .then(r => afterLogin(r.session))
+          .catch(e => { $('#err').textContent = e.message; inputs.forEach(i => { i.disabled = false; i.value = ''; }); inputs[0].focus(); });
+        return;
+      }
       if (code.length === 4) {
         if (code === otpCode) { login({ phone: pendingPhone, telegram: false }); }
         else { $('#err').textContent = 'Неверный код. Попробуйте ещё раз.'; inputs.forEach(i => (i.value = '')); inputs[0].focus(); }
@@ -429,15 +506,44 @@
     },
     otpKey(e, el) { if (e.key === 'Backspace' && !el.value && +el.dataset.i > 0) document.querySelectorAll('.otp input')[+el.dataset.i - 1].focus(); },
     tgLogin() {
+      if (LIVE) return A.tgLive();
       modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Вход через Telegram</h3>
         <p>В рабочей версии откроется Telegram: нужно нажать «Подтвердить», и бот передаст номер телефона.</p>
         <button class="btn tg" style="margin-top:18px" onclick="A.tgConfirm()">Подтвердить (демо)</button></div>`);
     },
     tgConfirm() { closeModal(); login({ phone: '7071234567', telegram: true }); },
+    // Вход через бота клуба: открываем Telegram, ждём, пока клиент поделится номером
+    async tgLive() {
+      let start;
+      try { start = await api('/auth/telegram/start', { method: 'POST', body: { ref: store.get('club:ref') } }); }
+      catch (e) { toast(e.message); return; }
+      if (!start.link) { toast('Бот клуба ещё не настроен на сервере'); return; }
+      const m = modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Подтвердите в Telegram</h3>
+        <p>В боте клуба нажмите «Старт», затем «📱 Поделиться номером». После этого вернитесь сюда — вход выполнится сам.</p>
+        <a class="btn tg" style="margin-top:18px;text-decoration:none" href="${start.link}" target="_blank" rel="noopener">Открыть Telegram</a>
+        <p class="small" id="tgWait">Ждём подтверждения…</p></div>`);
+      window.open(start.link, '_blank');
+      const until = Date.now() + start.expires_minutes * 60000;
+      const poll = async () => {
+        if (!document.body.contains(m)) return;               // окно закрыли — перестаём ждать
+        if (Date.now() > until) { $('#tgWait').textContent = 'Время вышло. Закройте окно и попробуйте снова.'; return; }
+        try {
+          const st = await api('/auth/telegram/status?token=' + encodeURIComponent(start.token));
+          if (st.status === 'ok') { closeModal(); await afterLogin(st.session); return; }
+        } catch (e) { $('#tgWait').textContent = e.message; return; }
+        setTimeout(poll, 2000);
+      };
+      setTimeout(poll, 2000);
+    },
     pickSex(s) { document.querySelectorAll('#sx button').forEach((b, i) => b.classList.toggle('on', (i === 0 ? 'f' : 'm') === s)); A._sex = s; },
     saveSetup() {
       const bd = $('#bd').value, sx = A._sex || (S.user && S.user.gender);
       if (!bd || !sx) { $('#err').textContent = 'Укажите дату рождения и пол — за это начислим бонусы'; return; }
+      if (LIVE) {
+        api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday: bd, gender: sx } })
+          .then(sync).then(() => go('onboarding')).catch(e => { $('#err').textContent = e.message; });
+        return;
+      }
       Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bd, gender: sx });
       S.profileDone = true; S.balance += WELCOME_BONUS;
       S.events.push({ e: '🎉', text: `Приветственные +${WELCOME_BONUS} бонусов за профиль`, at: now() });
@@ -450,7 +556,7 @@
       const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><h3>Ваш QR-код</h3>
         <p>Покажите кассиру в WeDrink или DearBox — бонусы начислятся после оплаты.</p>
         <div class="qr" id="qrc"></div><div class="code">${clientCode()}</div>
-        <p class="small">Баланс: <b style="color:var(--ink)">${fmt(S.balance)} бонусов</b> · кэшбэк ${cur().cb}%</p></div>`);
+        <p class="small">Баланс: <b style="color:var(--ink)">${fmt(S.balance)} бонусов</b> · кэшбэк ${cashbackNow()}%</p></div>`);
       drawQR(m.querySelector('#qrc'), clientCode());
       try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
     },
@@ -463,19 +569,20 @@
     },
     crack() {
       const c = $('#bigChest'); if (!c || c.classList.contains('shake')) return; c.classList.add('shake');
+      if (LIVE) {
+        const wait = new Promise(r => setTimeout(r, 900));
+        Promise.all([api('/me/chest/open', { method: 'POST' }), wait]).then(([r]) => {
+          showReveal(r.level, { e: r.gift.emoji, title: r.gift.title, brand: r.gift.brand });
+          sync().catch(() => {});
+        }).catch(e => { closeModal(); toast(e.message); });
+        return;
+      }
       setTimeout(() => {
         S.opened++; const l = cur();
         const gift = { id: 'g' + Date.now(), e: l.gift.e, title: l.gift.title, brand: l.gift.brand, until: '31.01', code: 'GF-' + Math.floor(1000 + Math.random() * 9000), used: false };
         S.gifts.unshift(gift);
         S.events.push({ e: '⬆️', text: `Новый уровень ${l.n} — ${l.name}`, at: now() }, { e: '🎁', text: `Подарок уровня: ${l.gift.title}`, at: now() });
-        save();
-        const colors = ['#12A89D', '#1E3FB4', '#FFC531', '#FF5A7A', '#19B37D'];
-        const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
-        $('#modal .sheet').innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
-          <h3>Уровень ${l.n}!</h3><div class="big-e">${l.e}</div><b style="font-size:20px">${l.name}</b>
-          <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
-          <div class="gift-box">${gift.e} Подарок: ${gift.title} · ${gift.brand}</div>
-          <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
+        save(); showReveal(l, gift);
       }, 900);
     },
     charCard(n) {
@@ -484,20 +591,24 @@
         <div class="gift-box">${l.gift.e} Подарок уровня: ${l.gift.title}</div></div>`);
     },
     showGift(id) {
-      const g = S.gifts.find(x => x.id === id); if (!g) return;
+      const g = S.gifts.find(x => String(x.id) === String(id)); if (!g) return;
       const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><div style="font-size:60px">${g.e}</div><h3>${esc(g.title)}</h3>
         <p>${g.brand} · действует до ${g.until}. Покажите код кассиру.</p><div class="qr" id="gqr" style="width:170px;height:170px"></div><div class="code">${g.code}</div>
-        <button class="btn ghost" style="margin-top:16px" onclick="A.useGift('${g.id}')">Кассир отметил — подарок получен</button></div>`);
+        ${LIVE ? '<p class="small">Кассир отсканирует код — подарок отметится сам.</p>' : `<button class="btn ghost" style="margin-top:16px" onclick="A.useGift('${g.id}')">Кассир отметил — подарок получен</button>`}</div>`);
       drawQR(m.querySelector('#gqr'), g.code);
     },
-    useGift(id) { const g = S.gifts.find(x => x.id === id); if (g) g.used = true; save(); closeModal(); render(); toast('Приятного! 🎉'); },
+    useGift(id) { const g = S.gifts.find(x => String(x.id) === String(id)); if (g) g.used = true; save(); closeModal(); render(); toast('Приятного! 🎉'); },
 
     menuTab(b) { menuBrand = b; menuCat = 'all'; render(); },
     menuCat(c) { menuCat = c; render(); },
     searchMenu(v) { menuQuery = v; const pos = $('#q').selectionStart; render(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); },
     toggleFavs() { onlyFavs = !onlyFavs; render(); },
     openFavs() { onlyFavs = true; menuQuery = ''; menuCat = 'all'; go('menu'); },
-    fav(n) { const i = S.favs.indexOf(n); i >= 0 ? S.favs.splice(i, 1) : S.favs.push(n); save(); render(); toast(i >= 0 ? 'Убрано из избранного' : 'Добавлено в избранное ❤️'); },
+    fav(n) {
+      const i = S.favs.indexOf(n); i >= 0 ? S.favs.splice(i, 1) : S.favs.push(n); save(); render();
+      toast(i >= 0 ? 'Убрано из избранного' : 'Добавлено в избранное ❤️');
+      if (LIVE) (i >= 0 ? api('/me/favorites?item=' + encodeURIComponent(n), { method: 'DELETE' }) : api('/me/favorites', { method: 'POST', body: { item: n } })).catch(e => toast(e.message));
+    },
     item(n) {
       const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from] = f.i, liked = S.favs.includes(name);
       const key = JSON.stringify(name).replace(/"/g, '&quot;');
@@ -506,7 +617,7 @@
           <div><div class="muted small" style="font-weight:700">${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${f.c}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
           <div style="font-size:22px;font-weight:900;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
         ${note ? `<p class="${note === 'нет в наличии' ? 'tag-off' : 'tag-hot'}">${note === 'хит' ? '🔥 Хит продаж' : 'Сейчас нет в наличии'}</p>` : ''}
-        <p>Кэшбэк на вашем уровне: <b style="color:var(--wd)">≈ ${fmt(price * cur().cb / 100)} бонусов</b>${from ? ' (за минимальный размер)' : ''}.</p>
+        <p>Кэшбэк на вашем уровне: <b style="color:var(--wd)">≈ ${fmt(price * cashbackNow() / 100)} бонусов</b>${from ? ' (за минимальный размер)' : ''}.</p>
         <button class="btn ${liked ? 'ghost' : 'main'}" style="margin-top:16px" onclick="A.fav(${key});A.close()">${liked ? 'Убрать из избранного' : '❤️ В избранное'}</button>`);
     },
     histFilter(f) { histFilter = f; render(); },
@@ -524,12 +635,26 @@
       if (chestReady()) setTimeout(() => go('home'), 600); else render();
     },
     reset() { if (!confirm('Сбросить все данные прототипа на этом телефоне?')) return; S = fresh(); save(); slide = 0; go('welcome'); },
-    logout() { if (!confirm('Выйти из клуба на этом телефоне?')) return; S = fresh(); save(); slide = 0; go('welcome'); },
+    logout() {
+      if (!confirm('Выйти из клуба на этом телефоне?')) return;
+      if (LIVE && session) api('/auth/logout', { method: 'POST' }).catch(() => {});
+      session = ''; store.set('club:session', ''); S = fresh(); save(); slide = 0; go('welcome');
+    },
     saveEdit() {
+      if (LIVE) {
+        const birthday = $('#bd').value || S.user.birthday, gender = A._sex || S.user.gender;
+        if (!birthday || !gender) { toast('Укажите дату рождения и пол'); return; }
+        api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday, gender } })
+          .then(sync).then(() => { toast('Сохранено'); back('profile'); }).catch(e => toast(e.message));
+        return;
+      }
       Object.assign(S.user, { name: $('#nm').value.trim(), birthday: $('#bd').value || S.user.birthday, gender: A._sex || S.user.gender });
       save(); toast('Сохранено'); back('profile');
     },
-    linkTg() { S.user.telegram = !S.user.telegram; S.notif.tg = S.user.telegram; save(); render(); toast(S.user.telegram ? 'Telegram привязан (демо)' : 'Telegram отвязан'); },
+    linkTg() {
+      if (LIVE) { toast(S.user.telegram ? 'Telegram уже привязан' : 'Выйдите и войдите через Telegram — он привяжется к номеру'); return; }
+      S.user.telegram = !S.user.telegram; S.notif.tg = S.user.telegram; save(); render(); toast(S.user.telegram ? 'Telegram привязан (демо)' : 'Telegram отвязан');
+    },
     togglePush() {
       if (S.notif.push) { S.notif.push = false; save(); render(); return; }
       if (!('Notification' in window)) { toast('Сначала добавьте приложение на экран «Домой»'); return; }
@@ -541,6 +666,7 @@
     toggleTg() { S.notif.tg = !S.notif.tg; if (S.notif.tg) S.user.telegram = true; save(); render(); },
     sendFb() {
       const t = $('#fb'), text = t.value.trim(); if (!text) { toast('Напишите сообщение'); return; }
+      if (LIVE) { api('/me/chat', { method: 'POST', body: { text } }).then(sync).then(render).catch(e => toast(e.message)); t.value = ''; return; }
       S.chat.push({ from: 'me', text, at: now() }); save(); render();
       setTimeout(() => {
         S.chat.push({ from: 'them', text: 'Спасибо, что написали! Разберёмся и ответим здесь же. (демо-ответ)', at: now() });
@@ -582,14 +708,18 @@
     else if (S.user && !S.profileDone && route !== 'rules') route = 'setup';
     else if (S.user && S.profileDone && !S.onboarded && route !== 'rules') route = 'onboarding';
     else if (S.user && ['welcome', 'phone', 'otp', 'setup', 'onboarding'].includes(route)) route = 'home';
-    if (route === 'otp' && !otpCode) route = 'phone';
+    if (route === 'otp' && !otpCode && !otpSent) route = 'phone';
     const view = V[route] ? V[route](arg) : V.home();
     const isTab = TABS.some(t => t[0] === route);
     const app = $('#app');
     app.className = 'app' + (isTab ? ' with-nav' : '');
     app.innerHTML = `<div id="view">${view}</div>` + (isTab ? `<nav class="tabbar">${TABS.map(([k, i, t]) =>
       `<button class="${k === route ? 'on' : ''}" onclick="A.go('${k}')"><span class="i">${i}</span>${t}</button>`).join('')}</nav>` : '');
-    if (route === 'invite') drawQR($('#refqr'), clientCode() + 'ref');
+    if (route === 'invite') {
+      const link = location.origin + location.pathname + '?ref=' + refCode();
+      drawQR($('#refqr'), link);
+      if (LIVE) api('/me/invite').then(r => { S.invite = r; const n = $('#invN'), e = $('#invE'); if (n) { n.textContent = r.invited; e.textContent = r.earned; } }).catch(() => {});
+    }
     if (route === 'feedback') { const c = $('#chat'); window.scrollTo(0, document.body.scrollHeight); }
     if (route === 'otp') { const f = document.querySelector('.otp input'); if (f) f.focus(); startResend(); }
     if (route === 'home') showInstallHint();
@@ -605,7 +735,11 @@
     }, 1000);
   }
   let lastRoute = '';
-  window.addEventListener('hashchange', () => { closeModal(); render(); const r = location.hash; if (r !== lastRoute) window.scrollTo(0, 0); lastRoute = r; });
+  window.addEventListener('hashchange', () => {
+    closeModal(); render(); const r = location.hash; if (r !== lastRoute) window.scrollTo(0, 0); lastRoute = r;
+    if (/^#\/(home|history|gifts|events|feedback)$/.test(r)) refresh();   // свежие данные с сервера
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 
   // ---------- PWA ----------
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -621,4 +755,5 @@
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
   render();
+  refresh();
 })();

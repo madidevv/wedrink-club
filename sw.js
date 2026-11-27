@@ -1,7 +1,7 @@
 // Service Worker: сохраняет приложение на телефоне, чтобы оно открывалось быстро и без интернета.
 // При изменении файлов увеличьте номер версии — у клиентов подтянется новая версия.
-const CACHE = 'club-v3';
-const FILES = ['./', './index.html', './manifest.json', './css/app.css', './js/data.js', './js/app.js', './icons/icon-192.png', './icons/icon-512.png',
+const CACHE = 'club-v4';
+const FILES = ['./', './index.html', './manifest.json', './css/app.css', './js/config.js', './js/vendor/qrcode.js', './js/data.js', './js/app.js', './icons/icon-192.png', './icons/icon-512.png',
   './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 self.addEventListener('install', event => {
@@ -17,6 +17,8 @@ self.addEventListener('activate', event => {
 // Сначала сеть (свежая версия), без сети — сохранённая копия
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  // Только файлы самого приложения: ответы сервера клуба (баланс, личные данные) не кэшируем
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then(response => {
