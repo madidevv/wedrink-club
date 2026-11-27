@@ -26,6 +26,7 @@
   const API_BASE = (store.get('club:api') || window.CLUB_API || '').replace(/\/$/, '');
   const LIVE = !!API_BASE;
   let session = store.get('club:session');
+  let srvCfg = null;            // настройки сервера: включены ли вход по SMS и через Telegram
   const refFromLink = new URLSearchParams(location.search).get('ref');
   if (refFromLink) store.set('club:ref', refFromLink.slice(0, 16));
 
@@ -143,8 +144,8 @@
         <div class="perk"><span>🤝</span>Один баланс для WeDrink и DearBox</div>
       </div>
       <div class="spacer"></div>
-      <button class="btn brand" onclick="A.go('phone')">Войти по номеру телефона</button>
-      <button class="btn tg" onclick="A.tgLogin()">Войти через Telegram</button>
+      ${!LIVE || !srvCfg || srvCfg.telegram ? '<button class="btn tg" onclick="A.tgLogin()">Войти через Telegram</button>' : ''}
+      ${!LIVE || !srvCfg || srvCfg.sms ? '<button class="btn ' + (LIVE ? 'ghost' : 'brand') + '" onclick="A.go(\'phone\')">Войти по номеру телефона</button>' : ''}
       <div class="legal">Продолжая, вы принимаете <a href="#/rules">правила клуба</a> и соглашаетесь на обработку персональных данных.</div>
     </div>`;
 
@@ -756,4 +757,5 @@
 
   render();
   refresh();
+  if (LIVE) api('/config').then(c => { srvCfg = c; if (!session) render(); }).catch(() => {});
 })();
