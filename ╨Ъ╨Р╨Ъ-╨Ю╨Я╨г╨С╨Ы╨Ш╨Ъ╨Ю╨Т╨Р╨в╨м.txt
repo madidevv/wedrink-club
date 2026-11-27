@@ -1,0 +1,20 @@
+Прототип клуба WeDrink × DearBox — PWA
+
+Файлы:
+  index.html      — само приложение
+  manifest.json   — название и иконка (чтобы телефон мог установить)
+  sw.js           — работа без интернета
+  icons/          — иконки
+
+Опубликовать на GitHub Pages (бесплатно):
+1. github.com → «+» → New repository → имя wedrink-club → Public → Create.
+2. «uploading an existing file» → перетащить ВСЕ файлы и папку icons → Commit changes.
+3. Settings → Pages → Source: Deploy from a branch → Branch: main, папка / (root) → Save.
+4. Через 1–2 минуты адрес: https://ВАШ_ЛОГИН.github.io/wedrink-club/
+
+Установить на телефон:
+  iPhone (Safari): «Поделиться» → «На экран Домой».
+  Android (Chrome): кнопка «Установить» в приложении или меню ⋮ → «Добавить на главный экран».
+
+После изменения файлов поменяйте в sw.js строку CACHE = 'club-v1' на 'club-v2',
+чтобы у всех подтянулась новая версия.

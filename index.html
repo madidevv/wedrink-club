@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12A89D">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Клуб">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Клуб WeDrink × DearBox — прототип</title>
+<style>
+:root {
+  --bg: #FFF6EC; --card: #FFFFFF; --ink: #1E1A2B; --muted: #7A7287; --line: #EFE6DA;
+  --wd: #12A89D; --db: #1E3FB4; --gold: #FFC531; --ok: #19B37D;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { background: #E9E2D8; }
+body { font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+.app { max-width: 430px; min-height: 100vh; margin: 0 auto; background: var(--bg); position: relative; padding-bottom: 96px; overflow-x: hidden; }
+.proto { background: var(--ink); color: #fff; font-size: 12px; text-align: center; padding: 6px 12px; letter-spacing: .2px; }
+header { padding: 18px 20px 6px; display: flex; align-items: center; justify-content: space-between; }
+.brands { font-weight: 900; font-size: 20px; letter-spacing: -.5px; }
+.brands .w { color: var(--wd); } .brands .d { color: var(--db); }
+.hi { font-size: 14px; color: var(--muted); margin-top: 2px; font-weight: 500; }
+.bell { width: 42px; height: 42px; border-radius: 14px; background: var(--card); display: grid; place-items: center; font-size: 20px; position: relative; border: 1px solid var(--line); cursor: pointer; }
+.bell i { position: absolute; top: 8px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--wd); border: 2px solid var(--card); }
+section.view { display: none; padding: 8px 16px 0; animation: fade .25s ease; }
+section.view.on { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.hero { border-radius: 28px; padding: 22px; color: #fff; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, var(--wd) 0%, #1A86B8 55%, var(--db) 100%); box-shadow: 0 18px 40px rgba(30,63,180,.25); }
+.hero .lvl { display: inline-flex; gap: 8px; align-items: center; background: rgba(255,255,255,.22); padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+.hero .bal { font-size: 46px; font-weight: 900; letter-spacing: -1.5px; margin-top: 14px; }
+.hero .bal small { font-size: 18px; font-weight: 700; opacity: .9; }
+.hero .cap { font-size: 14px; opacity: .92; margin-top: 2px; }
+.hero .row { display: flex; gap: 10px; margin-top: 18px; }
+.hero .pill { flex: 1; background: rgba(255,255,255,.18); border-radius: 18px; padding: 12px; }
+.hero .pill b { display: block; font-size: 22px; } .hero .pill span { font-size: 12px; opacity: .9; }
+.hero .char { position: absolute; right: -6px; top: 8px; font-size: 76px; transform: rotate(8deg); filter: drop-shadow(0 8px 14px rgba(0,0,0,.2)); }
+.qrbtn { margin-top: 16px; width: 100%; border: 0; background: #fff; color: var(--ink); font-weight: 800; font-size: 16px; padding: 14px; border-radius: 16px; cursor: pointer; }
+
+h2 { font-size: 18px; font-weight: 800; margin: 22px 4px 10px; letter-spacing: -.3px; }
+.card { background: var(--card); border-radius: 22px; padding: 16px; border: 1px solid var(--line); }
+.next { display: flex; gap: 14px; align-items: center; }
+.chest { width: 72px; height: 72px; border-radius: 20px; background: #FFF1C9; display: grid; place-items: center; font-size: 40px; flex: none; }
+.chest.ready { animation: wiggle 1.4s ease-in-out infinite; background: #FFE08A; }
+@keyframes wiggle { 0%,100% { transform: rotate(0); } 15% { transform: rotate(-8deg); } 30% { transform: rotate(8deg); } 45% { transform: rotate(-4deg); } 60% { transform: rotate(0); } }
+.next b { font-size: 16px; } .next p { color: var(--muted); font-size: 14px; margin-top: 3px; line-height: 1.35; }
+.btn { border: 0; cursor: pointer; font-weight: 800; border-radius: 14px; padding: 12px 16px; font-size: 15px; }
+.btn.main { background: var(--ink); color: #fff; } .btn.gold { background: var(--gold); color: var(--ink); width: 100%; margin-top: 12px; }
+.scroll { display: flex; gap: 12px; overflow-x: auto; padding: 2px 4px 6px; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+.ch { min-width: 230px; border-radius: 22px; padding: 16px; color: #fff; }
+.ch .t { font-weight: 800; font-size: 16px; } .ch .d { font-size: 13px; opacity: .92; margin-top: 4px; line-height: 1.35; }
+.ch .bar { height: 8px; background: rgba(255,255,255,.3); border-radius: 9px; margin-top: 12px; overflow: hidden; }
+.ch .bar i { display: block; height: 100%; background: #fff; border-radius: 9px; }
+.ch .m { display: flex; justify-content: space-between; font-size: 12px; margin-top: 8px; font-weight: 700; }
+
+.tabs { display: flex; background: var(--card); border-radius: 16px; padding: 4px; border: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; background: none; padding: 10px; border-radius: 12px; font-weight: 800; font-size: 15px; color: var(--muted); cursor: pointer; }
+.tabs button.on { background: var(--ink); color: #fff; }
+.cat { font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 18px 4px 8px; }
+.item { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px; margin-bottom: 10px; }
+.item .ph { width: 64px; height: 64px; border-radius: 14px; display: grid; place-items: center; font-size: 32px; flex: none; }
+.item .n { font-weight: 700; font-size: 15px; } .item .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.item .p { font-weight: 800; margin-top: 4px; }
+.item .fav { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; padding: 6px; }
+
+.coll { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.slot { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px 6px; text-align: center; }
+.slot .e { font-size: 44px; height: 56px; display: grid; place-items: center; }
+.slot .e.lock { filter: grayscale(1) brightness(.2); opacity: .35; }
+.slot b { display: block; font-size: 13px; margin-top: 6px; } .slot span { font-size: 11px; color: var(--muted); }
+.lvls .l { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.lvls .l:last-child { border: 0; } .lvls .l b { width: 96px; white-space: nowrap; } .lvls .l .c { margin-left: auto; font-weight: 800; }
+.lvls .l.cur { color: var(--db); font-weight: 700; }
+
+.hist .h { display: flex; justify-content: space-between; padding: 12px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.hist .h:last-child { border: 0; } .hist .h .w { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.plus { color: var(--ok); font-weight: 800; } .minus { color: var(--wd); font-weight: 800; }
+.prof .r { display: flex; justify-content: space-between; padding: 13px 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.prof .r:last-child { border: 0; } .prof .r span { color: var(--muted); }
+.ref { background: linear-gradient(135deg, #2F5BD8, #1E3FB4); color: #fff; }
+.ref p { font-size: 14px; opacity: .92; margin: 6px 0 12px; line-height: 1.4; }
+textarea { width: 100%; min-height: 90px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; font: inherit; font-size: 15px; resize: none; background: #FFFCF8; }
+
+nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; background: rgba(255,255,255,.96);
+  backdrop-filter: blur(12px); border-top: 1px solid var(--line); display: flex; padding: 8px 6px calc(10px + env(safe-area-inset-bottom)); z-index: 5; }
+nav button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: var(--muted); cursor: pointer; padding: 4px 0; }
+nav button .i { font-size: 22px; filter: grayscale(1); opacity: .6; }
+nav button.on { color: var(--ink); } nav button.on .i { filter: none; opacity: 1; }
+
+.modal { position: fixed; inset: 0; background: rgba(20,14,35,.72); display: none; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
+.modal.on { display: flex; }
+.sheet { background: #fff; border-radius: 28px; padding: 26px 22px; width: 100%; max-width: 380px; text-align: center; position: relative; overflow: hidden; }
+.sheet h3 { font-size: 22px; font-weight: 900; letter-spacing: -.5px; }
+.sheet p { color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.4; }
+.qr { width: 220px; height: 220px; margin: 18px auto 8px; display: grid; grid-template-columns: repeat(21, 1fr); padding: 10px; background: #fff; border: 2px solid var(--ink); border-radius: 18px; }
+.qr i { background: var(--ink); } .qr i.o { background: transparent; }
+.code { font-family: ui-monospace, monospace; font-weight: 800; letter-spacing: 3px; font-size: 18px; }
+.big-chest { font-size: 120px; margin: 18px 0 6px; display: inline-block; }
+.big-chest.shake { animation: shake .9s ease-in-out; }
+@keyframes shake { 0%,100% { transform: rotate(0) scale(1); } 20% { transform: rotate(-12deg) scale(1.05); } 40% { transform: rotate(12deg) scale(1.1); } 60% { transform: rotate(-8deg) scale(1.15); } 80% { transform: rotate(6deg) scale(1.2); } }
+.reveal { display: none; } .reveal.on { display: block; animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.reveal .e { font-size: 110px; margin: 10px 0; }
+.rays { position: absolute; inset: -40%; background: repeating-conic-gradient(from 0deg, rgba(255,197,49,.25) 0 10deg, transparent 10deg 20deg); animation: spin 8s linear infinite; z-index: 0; display: none; }
+.rays.on { display: block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sheet > * { position: relative; z-index: 1; }
+.gift { background: #FFF6DA; border-radius: 16px; padding: 12px; margin-top: 12px; font-weight: 700; font-size: 14px; }
+.close { position: absolute; top: 12px; right: 14px; border: 0; background: #F3EEE7; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; cursor: pointer; z-index: 2; }
+.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%) translateY(20px); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 14px; font-weight: 600; opacity: 0; transition: .25s; z-index: 20; white-space: nowrap; }
+.toast.on { opacity: 1; transform: translateX(-50%); }
+.install { margin: 0 16px 6px; background: var(--ink); color: #fff; border-radius: 18px; padding: 12px 14px; display: none; align-items: center; gap: 12px; font-size: 13px; line-height: 1.35; }
+.install.on { display: flex; }
+.install img { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.install b { display: block; font-size: 14px; }
+.install button { margin-left: auto; border: 0; border-radius: 10px; padding: 9px 12px; font-weight: 800; font-size: 13px; cursor: pointer; flex: none; }
+.install .go { background: var(--wd); color: #fff; } .install .x { background: transparent; color: #aaa; padding: 6px; font-size: 16px; margin-left: 0; }
+.demo { margin: 22px 4px 0; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; }
+.demo button { border: 1px dashed var(--muted); background: none; border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--muted); cursor: pointer; margin-top: 6px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="proto">Прототип · меню настоящие, клиент и бонусы — пример</div>
+  <header>
+    <div><div class="brands"><span class="w">WeDrink</span> × <span class="d">DearBox</span></div><div class="hi">Привет, Айгерим 👋</div></div>
+    <div class="bell" onclick="go('history')">🔔<i></i></div>
+  </header>
+
+  <div class="install" id="install">
+    <img src="icons/icon-192.png" alt="">
+    <div id="installText"><b>Установите приложение</b>Иконка клуба на экране телефона</div>
+    <button class="go" id="installBtn">Установить</button>
+    <button class="x" onclick="hideInstall()">✕</button>
+  </div>
+
+  <!-- ГЛАВНАЯ -->
+  <section class="view on" id="v-home">
+    <div class="hero">
+      <div class="char" id="heroChar">🐧</div>
+      <div class="lvl">Уровень <span id="lvlNum">2</span> · <span id="lvlName">Пингвин</span></div>
+      <div class="bal"><span id="bal">1 240</span> <small>бонусов</small></div>
+      <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
+      <div class="row">
+        <div class="pill"><b id="cb">7%</b><span>ваш кэшбэк</span></div>
+        <div class="pill"><b id="left">3 600 ₸</b><span>до уровня <span id="nextNum">3</span> (<span id="nextCb">8%</span>)</span></div>
+      </div>
+      <button class="qrbtn" onclick="openQR()">📲 Показать QR на кассе</button>
+    </div>
+
+    <h2>Следующий сундук</h2>
+    <div class="card next">
+      <div class="chest" id="chestIcon">🎁</div>
+      <div style="flex:1">
+        <b id="chestTitle">Сундук уровня 3</b>
+        <p id="chestText">Потратьте ещё 3 600 ₸ — откроете нового персонажа, кэшбэк 8% и подарок.</p>
+      </div>
+    </div>
+    <button class="btn gold" id="openChestBtn" style="display:none" onclick="openChest()">✨ Открыть сундук</button>
+
+    <h2>Челленджи</h2>
+    <div class="scroll">
+      <div class="ch" style="background:linear-gradient(135deg,#12A89D,#0B7F77)">
+        <div class="t">🔥 3 визита за неделю</div><div class="d">Награда: +300 бонусов</div>
+        <div class="bar"><i style="width:66%"></i></div><div class="m"><span>2 из 3</span><span>ещё 4 дня</span></div>
+      </div>
+      <div class="ch" style="background:linear-gradient(135deg,#12A89D,#1E3FB4)">
+        <div class="t">🤝 Два бренда</div><div class="d">Купите в WeDrink и в DearBox — топпинг в подарок</div>
+        <div class="bar"><i style="width:50%"></i></div><div class="m"><span>1 из 2</span><span>до 15.12</span></div>
+      </div>
+      <div class="ch" style="background:linear-gradient(135deg,#19B37D,#0E8A60)">
+        <div class="t">🍹 Хит недели</div><div class="d">Попробуйте суперфруктовый чай в WeDrink — x2 кэшбэк</div>
+        <div class="bar"><i style="width:0%"></i></div><div class="m"><span>0 из 1</span><span>до 01.12</span></div>
+      </div>
+    </div>
+
+    <h2>Акции</h2>
+    <div class="card next">
+      <div class="chest" style="background:#FFE3EA">🎂</div>
+      <div><b>Неделя дня рождения</b><p>Кэшбэк 15% за неделю до и после вашего дня рождения.</p></div>
+    </div>
+
+    <div class="demo">Для показа: сымитировать покупку и переход на новый уровень<br><button onclick="simulate()">🧾 Сымитировать покупку на 4 000 ₸</button></div>
+  </section>
+
+  <!-- МЕНЮ -->
+  <section class="view" id="v-menu">
+    <div class="tabs"><button class="on" id="t-wd" onclick="menuTab('wd')">WeDrink</button><button id="t-db" onclick="menuTab('db')">DearBox</button></div>
+    <div id="menuList"></div>
+  </section>
+
+  <!-- КОЛЛЕКЦИЯ -->
+  <section class="view" id="v-coll">
+    <h2 style="margin-top:6px">Мои персонажи</h2>
+    <div class="coll" id="coll"></div>
+    <h2>Уровни клуба</h2>
+    <div class="card lvls" id="lvls"></div>
+  </section>
+
+  <!-- ИСТОРИЯ -->
+  <section class="view" id="v-history">
+    <h2 style="margin-top:6px">События</h2>
+    <div class="card hist" id="events"></div>
+    <h2>Покупки</h2>
+    <div class="card hist" id="hist"></div>
+  </section>
+
+  <!-- ПРОФИЛЬ -->
+  <section class="view" id="v-profile">
+    <h2 style="margin-top:6px">Профиль</h2>
+    <div class="card prof">
+      <div class="r"><span>Имя</span>Айгерим</div>
+      <div class="r"><span>Телефон</span>+7 7•• ••• 12 34</div>
+      <div class="r"><span>Telegram</span>привязан ✅</div>
+      <div class="r"><span>День рождения</span>14 марта</div>
+      <div class="r"><span>В клубе с</span>02.09.2026</div>
+    </div>
+    <h2>Пригласить друга</h2>
+    <div class="card ref">
+      <b style="font-size:17px">+500 бонусов за друга</b>
+      <p>Начислим, когда друг сделает первую покупку по вашей ссылке.</p>
+      <button class="btn" style="background:#fff;color:#1E3FB4;width:100%" onclick="toast('Ссылка скопирована')">🔗 Скопировать ссылку</button>
+    </div>
+    <h2>Книга жалоб и предложений</h2>
+    <div class="card">
+      <textarea id="fb" placeholder="Напишите нам — владелец ответит здесь же"></textarea>
+      <button class="btn main" style="width:100%;margin-top:10px" onclick="sendFb()">Отправить</button>
+    </div>
+  </section>
+
+  <nav>
+    <button class="on" data-v="home" onclick="go('home')"><span class="i">🏠</span>Главная</button>
+    <button data-v="menu" onclick="go('menu')"><span class="i">🧋</span>Меню</button>
+    <button data-v="coll" onclick="go('coll')"><span class="i">🐣</span>Персонажи</button>
+    <button data-v="history" onclick="go('history')"><span class="i">🧾</span>История</button>
+    <button data-v="profile" onclick="go('profile')"><span class="i">👤</span>Профиль</button>
+  </nav>
+</div>
+
+<div class="modal" id="mQR" onclick="if(event.target===this)close_('mQR')">
+  <div class="sheet"><button class="close" onclick="close_('mQR')">✕</button>
+    <h3>Ваш QR-код</h3><p>Покажите кассиру — бонусы начислятся автоматически после оплаты.</p>
+    <div class="qr" id="qr"></div><div class="code">WD-4821-7735</div>
+  </div>
+</div>
+
+<div class="modal" id="mChest">
+  <div class="sheet"><div class="rays" id="rays"></div>
+    <div id="chestStage"><h3>У вас новый сундук!</h3><p>Нажмите, чтобы открыть</p>
+      <div class="big-chest" id="bigChest" onclick="crack()">🎁</div></div>
+    <div class="reveal" id="reveal">
+      <h3>Уровень <span id="rLvl">3</span>!</h3>
+      <div class="e" id="rChar">🦊</div>
+      <b id="rName" style="font-size:20px">Лисёнок</b>
+      <p>Теперь ваш кэшбэк — <b id="rCb" style="color:var(--db)">8%</b></p>
+      <div class="gift" id="rGift">🎁 Подарок: бесплатный топпинг в WeDrink</div>
+      <button class="btn main" style="width:100%;margin-top:14px" onclick="close_('mChest')">Супер!</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// Уровни из ТЗ: пороги по сумме покупок за всё время и кэшбэк
+const LEVELS = [
+  { n: 1, from: 0,      cb: 6,  name: 'Цыплёнок', e: '🐥', gift: 'Приветственный топпинг' },
+  { n: 2, from: 5000,   cb: 7,  name: 'Пингвин',  e: '🐧', gift: 'Мороженое в DearBox' },
+  { n: 3, from: 20000,  cb: 8,  name: 'Лисёнок',  e: '🦊', gift: 'Бесплатный топпинг в WeDrink' },
+  { n: 4, from: 50000,  cb: 9,  name: 'Панда',    e: '🐼', gift: 'Напиток M в подарок' },
+  { n: 5, from: 100000, cb: 10, name: 'Единорог', e: '🦄', gift: '1 000 бонусов' },
+];
+const state = { spent: 16400, balance: 1240, opened: 2, events: [
+  ['⬆️ Новый уровень 2 — Пингвин', '02.10', ''], ['🎁 Получен подарок: мороженое', '03.10', ''], ['🔥 Новый челлендж: 3 визита за неделю', '24.11', ''],
+], hist: [
+  ['WeDrink', '26.11 18:42', 1800, 126, 0], ['DearBox · Назарбаева 180', '22.11 13:10', 2400, 168, 0], ['WeDrink', '18.11 19:05', 1500, 0, 500],
+]};
+const fmt = n => n.toLocaleString('ru-RU').replace(/ /g, ' ');
+const levelOf = s => [...LEVELS].reverse().find(l => s >= l.from);
+
+function render() {
+  const lv = levelOf(state.spent), cur = LEVELS[state.opened - 1], next = LEVELS[state.opened];
+  const pending = lv.n > state.opened;  // сундук ждёт открытия
+  document.getElementById('bal').textContent = fmt(state.balance);
+  document.getElementById('lvlNum').textContent = cur.n;
+  document.getElementById('lvlName').textContent = cur.name;
+  document.getElementById('heroChar').textContent = cur.e;
+  document.getElementById('cb').textContent = cur.cb + '%';
+  if (next) {
+    const left = Math.max(next.from - state.spent, 0);
+    document.getElementById('left').textContent = left ? fmt(left) + ' ₸' : 'готово!';
+    document.getElementById('nextNum').textContent = next.n;
+    document.getElementById('nextCb').textContent = next.cb + '%';
+    document.getElementById('chestTitle').textContent = pending ? 'Сундук уровня ' + next.n + ' готов!' : 'Сундук уровня ' + next.n;
+    document.getElementById('chestText').textContent = pending
+      ? 'Откройте его, чтобы узнать нового персонажа и получить подарок.'
+      : 'Потратьте ещё ' + fmt(left) + ' ₸ — откроете нового персонажа, кэшбэк ' + next.cb + '% и подарок.';
+  }
+  document.getElementById('chestIcon').classList.toggle('ready', pending);
+  document.getElementById('openChestBtn').style.display = pending ? 'block' : 'none';
+  document.querySelector('.bell i').style.display = pending ? 'block' : 'none';
+
+  document.getElementById('coll').innerHTML = LEVELS.map(l => l.n <= state.opened
+    ? `<div class="slot"><div class="e">${l.e}</div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
+    : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('');
+  document.getElementById('lvls').innerHTML = LEVELS.map(l =>
+    `<div class="l ${l.n === state.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('');
+  document.getElementById('events').innerHTML = state.events.slice().reverse().map(e =>
+    `<div class="h"><div>${e[0]}</div><div class="w">${e[1]}</div></div>`).join('');
+  document.getElementById('hist').innerHTML = state.hist.map(h =>
+    `<div class="h"><div>${h[0]}<div class="w">${h[1]} · чек ${fmt(h[2])} ₸</div></div><div style="text-align:right">${h[3] ? `<div class="plus">+${h[3]}</div>` : ''}${h[4] ? `<div class="minus">−${h[4]}</div>` : ''}</div></div>`).join('');
+}
+
+// Меню DearBox — с dearbox.kz, меню WeDrink — с фото меню (27.11.2026)
+const MENU = {
+  wd: [["Молочный чай", [["Молочный чай с тапиокой", "хит", 700, "🧋", "#F3E3D3", true], ["Молочный чай с кокосом", "", 800, "🥥", "#F3E3D3", true], ["Классический молочный чай", "", 800, "🧋", "#F3E3D3", false], ["Двойной молочный чай", "", 800, "🧋", "#F3E3D3", true], ["Тон Тон — молочный босс", "", 1200, "👑", "#F3E3D3", false], ["Молочный чай с персиком", "", 800, "🍑", "#FFE5D6", false]]], ["Мороженое и санде", [["Мороженое в хрустящем рожке", "хит", 300, "🍦", "#FFF3D6", false], ["Санде с шоколадом и Орео", "", 650, "🍨", "#FFF3D6", false], ["Санде с красной фасолью и матчей", "", 650, "🍵", "#E6F4DC", false], ["Санде с чёрным сахаром и тапиокой", "", 650, "🍨", "#FFF3D6", false], ["Санде с персиком", "", 650, "🍑", "#FFE5D6", false], ["Санде с клубникой", "", 650, "🍓", "#FFE0E5", false], ["Санде с черникой", "", 650, "🫐", "#E6E4FF", false]]], ["Милкшейки и снежные десерты", [["Боба-милкшейк", "", 650, "🧋", "#E3F5F2", false], ["Клубничный милкшейк", "", 650, "🍓", "#FFE0E5", false], ["Матча-милкшейк", "", 650, "🍵", "#E6F4DC", false], ["Шоколадно-Орео снежный десерт", "", 650, "🍫", "#EADBCB", false], ["Кофейный снежный десерт", "", 650, "☕", "#EADBCB", false], ["Манговый снежный десерт", "", 800, "🥭", "#FFE7B8", false]]], ["Фруктовые чаи и коктейли", [["Суперфруктовый чай", "хит", 1200, "🍹", "#FFE5D6", false], ["Чай «Шесть винограда»", "", 700, "🍇", "#ECE3FF", false], ["Черничный чай с кусочками ягод", "", 650, "🫐", "#E6E4FF", false], ["Двойной маракуйя коктейль", "", 750, "🥭", "#FFE7B8", false], ["Манго-грейпфрут коктейль", "", 800, "🥭", "#FFE7B8", false], ["Малина-апельсиновый чай", "", 800, "🍊", "#FFE5D6", false], ["Виноградно-лимонный чай", "", 800, "🍋", "#FFF6B8", false], ["Чёрный чай с лимоном", "", 600, "🍋", "#FFF6B8", false]]], ["Лимонады и соки", [["Освежающий лимонад", "", 400, "🍋", "#FFF6B8", false], ["Освежающий маракуйя", "", 600, "🥤", "#E3F5F2", false], ["Мощный апельсиновый сок", "", 500, "🍊", "#FFE5D6", false], ["Микс из свежего апельсина", "", 1200, "🍊", "#FFE5D6", false]]], ["Кофе", [["Латте", "", 600, "☕", "#EADBCB", false], ["Капучино", "", 600, "☕", "#EADBCB", false]]]],
+  db: [["Тайский молочный чай", [["Тайский Попкорн", "хит", 880, "🧋", "#F3E3D3", true], ["Сырный Тай", "", 1260, "🧋", "#F3E3D3", true], ["Сырный Тай (лёгкий вкус)", "", 990, "🧋", "#F3E3D3", true], ["Жемчужный Тай", "", 930, "🧋", "#F3E3D3", true], ["Чай Карамельное Брюле", "", 1370, "🧋", "#F3E3D3", false], ["Ассам с тапиокой", "", 990, "🧋", "#F3E3D3", true], ["Молочный Чай Ассам", "", 990, "🧋", "#F3E3D3", true]]], ["Жасминовый чай с молоком", [["Манго Жасмин", "", 1080, "🌼", "#FFF2C9", false], ["Ананас Жасмин", "", 1080, "🌼", "#FFF2C9", false], ["Маракуйя Жасмин", "", 1080, "🌼", "#FFF2C9", false], ["Персик Жасмин", "", 1080, "🌼", "#FFF2C9", false], ["Виноград Жасмин", "", 1080, "🌼", "#FFF2C9", false]]], ["Тайский лимонный чай", [["Тайский Красный Чай", "", 660, "🍋", "#FFF6B8", true], ["Освежающий Лимон", "", 450, "🍋", "#FFF6B8", true], ["Тайский Розовый Чай", "нет в наличии", 660, "🍋", "#FFF6B8", true], ["Тайский Зелёный Чай", "", 660, "🍋", "#FFF6B8", true], ["Ананас Маракуйя", "", 1260, "🍋", "#FFF6B8", false]]], ["Фруктовый микс", [["Грейпфрут Персик", "", 660, "🍹", "#FFE1D6", true], ["Жасмин Виноград", "", 660, "🍹", "#FFE1D6", true], ["Манго Ананас", "", 660, "🍹", "#FFE1D6", true], ["Ананасовый Бриз", "", 660, "🍹", "#FFE1D6", true]]], ["Итальянский кофе", [["Американо", "хит", 660, "☕", "#E9DCCF", true], ["Классический Латте", "", 1320, "☕", "#E9DCCF", false], ["Сливочный Латте", "", 1320, "☕", "#E9DCCF", false], ["Карамельный Латте", "", 1320, "☕", "#E9DCCF", false], ["Кокосовый Латте", "", 1320, "☕", "#E9DCCF", false], ["Ванильный Латте", "", 1320, "☕", "#E9DCCF", false], ["Османтус Латте", "", 1320, "☕", "#E9DCCF", false]]], ["Фруктовый американо", [["Грейпфрут Американо", "", 880, "🍊", "#FFE5C7", true], ["Ананас Американо", "", 880, "🍊", "#FFE5C7", true], ["Персик Американо", "", 880, "🍊", "#FFE5C7", true], ["Виноград Американо", "", 880, "🍊", "#FFE5C7", true], ["Манго Американо", "", 880, "🍊", "#FFE5C7", true]]], ["Слаш с кремом", [["Манго Слаш", "", 1080, "🧊", "#DDEBFF", false], ["Персик Слаш", "", 1080, "🧊", "#DDEBFF", false], ["Ананас Слаш", "", 1080, "🧊", "#DDEBFF", false], ["Виноград Слаш", "", 1080, "🧊", "#DDEBFF", false]]], ["Тайское молочное мороженое", [["Классическое Мороженое", "", 330, "🍦", "#FFF1DA", false], ["Тайское Красное Мороженое", "нет в наличии", 330, "🍦", "#FFF1DA", false], ["Клубника Сандей", "", 490, "🍦", "#FFF1DA", false], ["Манго Сандей", "", 490, "🍦", "#FFF1DA", false], ["Шоколадное Мороженое", "", 490, "🍦", "#FFF1DA", false], ["Двойной Микс Мороженое", "", 490, "🍦", "#FFF1DA", false]]], ["Сезонное меню", [["Тайский зелёный брюле", "", 1200, "🔥", "#FFE0D1", false], ["Карамельный чай Ассам", "", 1100, "🔥", "#FFE0D1", false], ["Тайский зелёный чай с тапиокой", "", 1100, "🔥", "#FFE0D1", false], ["Османтус какао", "", 1100, "🔥", "#FFE0D1", false], ["Молочный чай с османтусом", "", 1100, "🔥", "#FFE0D1", false], ["Ассам Юаньян латте", "", 1100, "🔥", "#FFE0D1", false]]]],
+};
+const favs = new Set(['Суперфруктовый чай', 'Тайский Попкорн']);
+let tab = 'wd';
+function menuTab(t) { tab = t; document.getElementById('t-wd').classList.toggle('on', t === 'wd'); document.getElementById('t-db').classList.toggle('on', t === 'db'); renderMenu(); }
+function renderMenu() {
+  document.getElementById('menuList').innerHTML = MENU[tab].map(([cat, items]) => `<div class="cat">${cat}</div>` + items.map(i =>
+    `<div class="item"><div class="ph" style="background:${i[4]}">${i[3]}</div><div><div class="n">${i[0]}</div><div class="s" style="${i[1] === 'нет в наличии' ? 'color:#E5484D' : i[1] === 'хит' ? 'color:#E8870E;font-weight:700' : ''}">${i[1]}</div><div class="p">${i[5] ? 'от ' : ''}${fmt(i[2])} ₸</div></div>
+     <button class="fav" onclick="fav('${i[0]}')">${favs.has(i[0]) ? '❤️' : '🤍'}</button></div>`).join('')).join('');
+}
+function fav(n) { favs.has(n) ? favs.delete(n) : favs.add(n); renderMenu(); toast(favs.has(n) ? 'Добавлено в избранное' : 'Убрано из избранного'); }
+
+function go(v) {
+  document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  window.scrollTo({ top: 0 });
+}
+function openQR() {
+  const q = document.getElementById('qr'); q.innerHTML = '';
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+    const finder = (a, b) => x >= a && x < a + 7 && y >= b && y < b + 7;
+    let on;
+    if (finder(0, 0) || finder(14, 0) || finder(0, 14)) {
+      const fx = x < 7 ? x : x - 14, fy = y < 7 ? y : y - 14;
+      on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4);
+    } else on = rnd() > .52;
+    q.insertAdjacentHTML('beforeend', `<i class="${on ? '' : 'o'}"></i>`);
+  }
+  document.getElementById('mQR').classList.add('on');
+}
+function close_(id) { document.getElementById(id).classList.remove('on'); }
+function simulate() {
+  const lv = LEVELS[state.opened - 1], amount = 4000, bonus = Math.round(amount * lv.cb / 100);
+  state.spent += amount; state.balance += bonus;
+  state.hist.unshift(['WeDrink', 'сейчас', amount, bonus, 0]);
+  state.events.push([`💰 Начислено +${bonus} бонусов`, 'сейчас', '']);
+  if (levelOf(state.spent).n > state.opened) state.events.push(['🎁 У вас новый сундук!', 'сейчас', '']);
+  render(); toast(`+${bonus} бонусов за покупку`);
+}
+function openChest() {
+  const next = LEVELS[state.opened];
+  document.getElementById('chestStage').style.display = 'block';
+  document.getElementById('reveal').classList.remove('on');
+  document.getElementById('rays').classList.remove('on');
+  document.getElementById('bigChest').classList.remove('shake');
+  document.getElementById('rLvl').textContent = next.n;
+  document.getElementById('rChar').textContent = next.e;
+  document.getElementById('rName').textContent = next.name;
+  document.getElementById('rCb').textContent = next.cb + '%';
+  document.getElementById('rGift').textContent = '🎁 Подарок: ' + next.gift;
+  document.getElementById('mChest').classList.add('on');
+}
+function crack() {
+  const c = document.getElementById('bigChest'); c.classList.add('shake');
+  setTimeout(() => {
+    document.getElementById('chestStage').style.display = 'none';
+    document.getElementById('reveal').classList.add('on'); document.getElementById('rays').classList.add('on');
+    state.opened++; state.events.push([`⬆️ Новый уровень ${state.opened} — ${LEVELS[state.opened - 1].name}`, 'сейчас', '']); render();
+  }, 900);
+}
+function sendFb() {
+  const t = document.getElementById('fb'); if (!t.value.trim()) { toast('Напишите сообщение'); return; }
+  t.value = ''; toast('Отправлено — ответ появится здесь');
+}
+let tt; function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1800); }
+render(); renderMenu();
+
+// ---------- PWA: установка на телефон и работа без интернета ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+let hidden = false;
+try { hidden = localStorage.getItem('club:install-hidden') === '1'; } catch (e) {}
+function hideInstall() {
+  document.getElementById('install').classList.remove('on');
+  try { localStorage.setItem('club:install-hidden', '1'); } catch (e) {}
+}
+let deferredPrompt = null;
+// Android / Chrome: браузер сам разрешает показать окно установки
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); deferredPrompt = e;
+  if (!standalone && !hidden) document.getElementById('install').classList.add('on');
+});
+document.getElementById('installBtn').addEventListener('click', async () => {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice; deferredPrompt = null;
+    if (choice.outcome === 'accepted') hideInstall();
+  } else {
+    toast('Нажмите «Поделиться» ⬆️ → «На экран Домой»');
+  }
+});
+// iPhone: окна установки нет — подсказываем, где нажать
+if (isIOS && !standalone && !hidden) {
+  document.getElementById('installText').innerHTML = '<b>Добавьте на экран «Домой»</b>Нажмите «Поделиться» ⬆️, затем «На экран Домой»';
+  document.getElementById('installBtn').style.display = 'none';
+  document.getElementById('install').classList.add('on');
+}
+window.addEventListener('appinstalled', hideInstall);
+</script>
+</body>
+</html>
