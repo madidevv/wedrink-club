@@ -22,21 +22,126 @@
   const loading = () => shell('<div class="empty"><div>⏳</div>Загружаем…</div>');
   const fail = e => shell(`<div class="empty"><div>⚠️</div>${esc(e.message)}</div>`);
 
-  async function stats() {
-    const s = await api('/admin/stats');
-    const tile = (label, value, note) => `<div class="card"><div class="muted small">${label}</div>
-      <div style="font-size:28px;font-weight:900;margin-top:4px">${value}</div>${note ? `<div class="muted small" style="margin-top:4px">${note}</div>` : ''}</div>`;
-    shell(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px">
-      ${tile('Клиентов в клубе', fmt(s.customers))}
-      ${tile('Покупок', fmt(s.purchases))}
-      ${tile('Оборот участников', fmt(s.turnover) + ' ₸')}
-      ${tile('Средний чек', s.purchases ? fmt(s.turnover / s.purchases) + ' ₸' : '—')}
-      ${tile('Начислено бонусов', fmt(s.bonus_issued))}
-      ${tile('Списано бонусами', fmt(s.bonus_redeemed) + ' ₸')}</div>
-      <div class="card" style="margin-top:10px;background:#FFF6DA"><div class="muted small">Неиспользованные бонусы клиентов</div>
-        <div style="font-size:30px;font-weight:900;margin-top:4px">${fmt(s.bonus_liability)} ₸</div>
-        <div class="muted small" style="margin-top:4px">Это обязательство бизнеса: столько клиенты могут потратить бонусами.</div></div>`);
+  // ---------- Сводка: аналитика владельца (ТЗ 15.2) ----------
+  let period = +store.get('club:adminperiod') || 30;
+  let A = null;                                   // последний ответ /admin/analytics — для окон подробностей
+  const PERIODS = [[7, '7 дней'], [30, '30 дней'], [90, '90 дней'], [365, 'Год']];
+  const pct = v => (v || 0).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%';
+  const tg = n => fmt(n) + ' ₸';
+  const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  const monthName = ym => MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);           // 2026-11 → ноябрь 2026
+  const day = d => d.length === 7 ? monthName(d) : d.slice(8, 10) + '.' + d.slice(5, 7);  // 2026-11-28 → 28.11
+  const tile = (key, label, value, note, tone) => `<button class="card" onclick="Adm.detail('${key}')"
+      style="text-align:left;font:inherit;color:inherit;cursor:pointer;${tone ? 'background:' + tone : ''}"><div class="muted small">${label}</div>
+      <div style="font-size:22px;font-weight:900;margin-top:4px;letter-spacing:-.5px">${value}</div>
+      ${note ? `<div class="muted small" style="margin-top:3px">${note}</div>` : ''}</button>`;
+  const row = (label, value, note) => `<div class="r"><div class="grow">${label}${note ? `<div class="w">${note}</div>` : ''}</div><b>${value}</b></div>`;
+  const bar = (label, value, max, color, right) => `<div style="margin:10px 0">
+      <div style="display:flex;justify-content:space-between;font-size:14px"><span>${label}</span><b>${right}</b></div>
+      <div style="height:10px;border-radius:6px;background:var(--line);margin-top:5px;overflow:hidden">
+        <i style="display:block;height:100%;width:${max ? Math.max(2, value * 100 / max) : 0}%;background:${color};border-radius:6px"></i></div></div>`;
+  // Столбики по дням (или месяцам за год) — без библиотек
+  function chart(points, key, color) {
+    if (!points.length) return '';
+    const max = Math.max(1, ...points.map(p => p[key]));
+    const w = 100 / points.length;
+    return `<svg viewBox="0 0 100 40" preserveAspectRatio="none" style="width:100%;height:90px;display:block">
+      ${points.map((p, i) => `<rect x="${i * w + w * 0.15}" y="${40 - p[key] * 38 / max}" width="${w * 0.7}" height="${p[key] * 38 / max}" fill="${color}"><title>${day(p.date)}: ${fmt(p[key])}</title></rect>`).join('')}
+    </svg><div class="muted small" style="display:flex;justify-content:space-between"><span>${day(points[0].date)}</span><span>${day(points[points.length - 1].date)}</span></div>`;
   }
+
+  async function stats() {
+    A = await api('/admin/analytics?days=' + period);
+    const c = A.clients, s = A.sales, b = A.bonuses, br = A.brands, g = A.gifts, r = A.referrals, lv = A.levels;
+    const topLevel = lv.distribution.reduce((m, d) => d.customers > m.customers ? d : m, lv.distribution[0]);
+    shell(`<div class="chips" style="padding-top:2px">${PERIODS.map(([d, t]) => `<button class="${d === period ? 'on' : ''}" onclick="Adm.period(${d})">${t}</button>`).join('')}</div>
+      <div class="card" style="margin-top:10px;cursor:pointer" onclick="Adm.detail('sales')">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="muted small">Оборот участников клуба</div><b>${tg(s.turnover)}</b></div>
+        <div style="margin-top:8px">${chart(A.timeline, 'turnover', 'var(--wd)')}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+        ${tile('clients', 'Клиентов в клубе', fmt(c.total), `+${fmt(c.new)} за период`)}
+        ${tile('clients', 'Активные 7 / 30 / 90 дн.', `${fmt(c.active_7)} / ${fmt(c.active_30)} / ${fmt(c.active_90)}`, 'покупали за это время')}
+        ${tile('sales', 'Средний чек', tg(s.avg_check), `${fmt(s.purchases)} покупок`)}
+        ${tile('sales', 'Частота визитов', s.visits_per_active ? s.visits_per_active.toLocaleString('ru-RU') : '—', s.avg_days_between_visits ? `раз в ${s.avg_days_between_visits} дн.` : 'покупок на клиента')}
+        ${tile('bonuses', 'Начислено бонусов', fmt(b.issued), pct(b.issued_share) + ' от оборота')}
+        ${tile('bonuses', 'Списано бонусами', tg(b.redeemed), 'фактическая стоимость')}
+        ${tile('bonuses', 'Стоимость программы', pct(b.program_cost_share), 'оборота оплачено бонусами')}
+        ${tile('levels', 'Уровни', `${topLevel.share}% — ${topLevel.name}`, `${fmt(lv.chests_waiting)} сундуков ждут`)}
+        ${tile('brands', 'Покупают в обоих', pct(br.both_share), `WeDrink ${pct(br.only_wd_share)} · DearBox ${pct(br.only_db_share)}`)}
+        ${tile('brands', 'Переток', `→DB ${fmt(br.flow_period.wd_to_db)} · →WD ${fmt(br.flow_period.db_to_wd)}`, 'впервые купили во втором бренде')}
+        ${tile('gifts', 'Подарки', `${fmt(g.used)} из ${fmt(g.issued)}`, 'выдано из открытых за период')}
+        ${tile('referrals', 'Рефералы', `${fmt(r.converted)} из ${fmt(r.invited)}`, `купили · конверсия ${pct(r.conversion)}`)}
+        ${tile('favorites', 'Избранные напитки', A.favorites[0] ? esc(A.favorites[0].item) : '—', A.favorites[0] ? `в избранном у ${fmt(A.favorites[0].count)}` : 'пока пусто')}
+        ${tile('soon', 'Челленджи и состав чека', 'скоро', 'нужны челленджи на сервере и Paloma')}
+      </div>
+      <div class="card" style="margin-top:10px;background:#FFF6DA;cursor:pointer" onclick="Adm.detail('bonuses')"><div class="muted small">Неиспользованные бонусы клиентов</div>
+        <div style="font-size:30px;font-weight:900;margin-top:4px">${tg(b.liability)}</div>
+        <div class="muted small" style="margin-top:4px">Это обязательство бизнеса: столько клиенты могут потратить бонусами.</div></div>
+      <p class="muted small" style="margin:12px 4px 4px">Нажмите на показатель, чтобы открыть подробности.</p>`);
+  }
+
+  const DETAILS = {
+    clients: () => `<h3>Клиенты</h3><div class="list">
+        ${row('Всего в клубе', fmt(A.clients.total))}
+        ${row('Новые за период', fmt(A.clients.new))}
+        ${row('Активные за 7 дней', fmt(A.clients.active_7), 'хотя бы одна покупка')}
+        ${row('Активные за 30 дней', fmt(A.clients.active_30))}
+        ${row('Активные за 90 дней', fmt(A.clients.active_90))}
+        ${row('Ещё ничего не покупали', fmt(A.clients.never_bought))}
+        ${row('Вошли через Telegram', fmt(A.clients.with_telegram), 'им приходят уведомления')}
+        ${row('Заполнили профиль', fmt(A.clients.profile_done))}</div>
+      <div class="muted small" style="margin-top:12px">Новые регистрации</div>${chart(A.timeline, 'new', 'var(--db)')}`,
+    sales: () => `<h3>Покупки</h3><div class="list">
+        ${row('Оборот участников', tg(A.sales.turnover))}
+        ${row('Покупок', fmt(A.sales.purchases))}
+        ${row('Средний чек', tg(A.sales.avg_check))}
+        ${row('Покупок на активного клиента', A.sales.visits_per_active.toLocaleString('ru-RU'))}
+        ${row('Средний перерыв между покупками', A.sales.avg_days_between_visits != null ? A.sales.avg_days_between_visits + ' дн.' : '—', 'у тех, кто покупал больше одного раза')}
+        ${row('WeDrink', tg(A.sales.by_brand.wd.turnover), fmt(A.sales.by_brand.wd.purchases) + ' покупок')}
+        ${row('DearBox', tg(A.sales.by_brand.db.turnover), fmt(A.sales.by_brand.db.purchases) + ' покупок')}
+        ${row('Возвраты', fmt(A.sales.refunds))}</div>
+      <div class="muted small" style="margin-top:12px">Покупки</div>${chart(A.timeline, 'purchases', 'var(--wd)')}`,
+    levels: () => {
+      const max = Math.max(...A.levels.distribution.map(d => d.customers));
+      return `<h3>Уровни</h3>
+        ${A.levels.distribution.map(d => bar(`${d.level}. ${d.name} · ${d.cashback}%`, d.customers, max, 'var(--wd)', `${fmt(d.customers)} · ${d.share}%`)).join('')}
+        <div class="muted small" style="margin-top:14px">Переходы за период (открытые сундуки)</div><div class="list">
+        ${A.levels.transitions.map(t => row('Уровень ' + t.step, fmt(t.count))).join('')}
+        ${row('Сундуков ждут открытия', fmt(A.levels.chests_waiting), 'уровень достигнут, но сундук не открыт')}</div>`;
+    },
+    bonuses: () => {
+      const k = A.bonuses.issued_by_kind, names = { cashback: 'Кэшбэк', welcome: 'За профиль', referral: 'За друзей', manual: 'Вручную', gift: 'Подарки' };
+      return `<h3>Бонусы</h3><div class="list">
+        ${row('Начислено за период', fmt(A.bonuses.issued), pct(A.bonuses.issued_share) + ' от оборота')}
+        ${Object.keys(k).map(x => row('— ' + (names[x] || x), fmt(k[x]))).join('')}
+        ${row('Списано бонусами', tg(A.bonuses.redeemed), 'фактическая стоимость программы')}
+        ${row('Отменено кэшбэка при возвратах', fmt(A.bonuses.cashback_reversed))}
+        ${row('Стоимость программы', pct(A.bonuses.program_cost_share), 'доля оборота, оплаченная бонусами')}
+        ${row('Неиспользованный баланс', tg(A.bonuses.liability), 'обязательство на сегодня')}</div>
+        <p>Стоимость подарков из сундуков сюда не входит: у подарков пока нет цены.</p>`;
+    },
+    brands: () => `<h3>Бренды</h3>
+        ${bar('Только WeDrink', A.brands.only_wd, A.brands.buyers, 'var(--wd)', `${fmt(A.brands.only_wd)} · ${pct(A.brands.only_wd_share)}`)}
+        ${bar('Только DearBox', A.brands.only_db, A.brands.buyers, 'var(--db)', `${fmt(A.brands.only_db)} · ${pct(A.brands.only_db_share)}`)}
+        ${bar('В обоих брендах', A.brands.both, A.brands.buyers, 'var(--gold)', `${fmt(A.brands.both)} · ${pct(A.brands.both_share)}`)}
+        <div class="muted small" style="margin-top:14px">Переток по месяцам — клиент впервые купил во втором бренде</div><div class="list">
+        ${A.brands.flow_by_month.map(m => row(monthName(m.month), `→DearBox ${fmt(m.wd_to_db)} · →WeDrink ${fmt(m.db_to_wd)}`)).join('')}</div>`,
+    gifts: () => `<h3>Подарки</h3><div class="list">
+        ${row('Открыто сундуков за период', fmt(A.gifts.issued))}
+        ${row('Подарков выдано на кассе', fmt(A.gifts.used))}
+        ${row('Ждут выдачи', fmt(A.gifts.active))}
+        ${row('Сгорели неиспользованными', fmt(A.gifts.expired))}
+        ${row('Используют за всё время', pct(A.gifts.used_share_all_time))}
+        ${A.gifts.top_used.map(t => row('— ' + esc(t.title), fmt(t.count))).join('')}</div>`,
+    referrals: () => `<h3>Рефералы</h3><div class="list">
+        ${row('Пришли по приглашению', fmt(A.referrals.invited), fmt(A.referrals.invited_period) + ' за период')}
+        ${row('Сделали первую покупку', fmt(A.referrals.converted), 'конверсия ' + pct(A.referrals.conversion))}
+        ${row('Бонусов выплачено пригласившим', fmt(A.referrals.bonus_paid))}
+        ${A.referrals.top_inviters.map(t => row('— ' + esc(t.name), fmt(t.invited) + ' друзей')).join('')}</div>`,
+    favorites: () => `<h3>Популярное в избранном</h3><div class="list">
+        ${A.favorites.length ? A.favorites.map((f, i) => row(`${i + 1}. ${esc(f.item)}`, fmt(f.count))).join('') : '<p>Клиенты пока ничего не добавили в избранное.</p>'}</div>`,
+    soon: () => `<h3>Скоро</h3><p><b>Челленджи:</b> ${esc(A.challenges.note)}.</p><p><b>Популярность позиций и вкусов:</b> ${esc(A.receipt_items.note)}.</p>`,
+  };
 
   async function customers(q = '') {
     const rows = await api('/admin/customers?q=' + encodeURIComponent(q));
@@ -99,6 +204,8 @@
       try { await ({ stats, customers, chats, purchases })[t](); } catch (e) { if (e.status === 403) { Staff.store.set('club:staffkey', ''); location.reload(); } else fail(e); }
     },
     search() { customers($('#q').value).catch(fail); },
+    period(d) { period = d; store.set('club:adminperiod', String(d)); Adm.open('stats'); },
+    detail(k) { if (A && DETAILS[k]) modal(DETAILS[k]() + '<button class="btn ghost" style="margin-top:14px" onclick="Staff.close()">Закрыть</button>'); },
     customer: phone => customer(phone).catch(e => toast(e.message)),
     chat: (id, name) => chat(id, decodeURIComponent(name)).catch(e => toast(e.message)),
     async reply(id, name) {
