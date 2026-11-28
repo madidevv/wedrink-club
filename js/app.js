@@ -3,16 +3,17 @@
 (function () {
   'use strict';
 
-  // ---------- Настройки клуба (в рабочей версии — из админки) ----------
-  const LEVELS = [
+  // ---------- Настройки клуба: в демо — эти, при работе с сервером — из админки (/config) ----------
+  let LEVELS = [
     { n: 1, from: 0,      cb: 6,  name: 'Цыплёнок', e: '🐥', gift: { title: 'Топпинг в подарок', brand: 'WeDrink', e: '🧋' } },
     { n: 2, from: 5000,   cb: 7,  name: 'Пингвин',  e: '🐧', gift: { title: 'Мороженое в рожке', brand: 'WeDrink', e: '🍦' } },
     { n: 3, from: 20000,  cb: 8,  name: 'Лисёнок',  e: '🦊', gift: { title: 'Тайский чай в подарок', brand: 'DearBox', e: '🧋' } },
     { n: 4, from: 50000,  cb: 9,  name: 'Панда',    e: '🐼', gift: { title: 'Любой напиток M', brand: 'WeDrink и DearBox', e: '🥤' } },
     { n: 5, from: 100000, cb: 10, name: 'Единорог', e: '🦄', gift: { title: '1 000 бонусов', brand: 'WeDrink и DearBox', e: '💎' } },
   ];
-  const WELCOME_BONUS = 300;     // за заполненный профиль
-  const REFERRAL_BONUS = 500;    // пригласившему, после первой покупки друга
+  let WELCOME_BONUS = 300;     // за заполненный профиль
+  let REFERRAL_BONUS = 500;    // пригласившему, после первой покупки друга
+  let PROMOS = [], BIRTHDAY = { enabled: true, cashback: 15, days: 7 };
   const CHALLENGES = [
     { id: 'visits3', e: '🔥', title: '3 визита за неделю', reward: '+300 бонусов', cond: 'Сделайте 3 покупки в любом из брендов за 7 дней.', goal: 3, until: '01.12', bg: 'linear-gradient(135deg,#12A89D,#0B7F77)' },
     { id: 'both', e: '🤝', title: 'Два бренда', reward: 'Топпинг в подарок', cond: 'Купите хотя бы по одному напитку в WeDrink и в DearBox.', goal: 2, until: '15.12', bg: 'linear-gradient(135deg,#12A89D,#1E3FB4)' },
@@ -55,9 +56,11 @@
     if (!LIVE || !session) return;
     const [me, hist, events, gifts, chat, favs] = await Promise.all([
       api('/me'), api('/me/history'), api('/me/events'), api('/me/gifts'), api('/me/chat'), api('/me/favorites')]);
+    const challengesLive = await api('/me/challenges').catch(() => []);
     S.user = { phone: me.phone, name: me.name, birthday: me.birthday, gender: me.gender, telegram: me.telegram };
     S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
-    S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code };
+    S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code,
+      bday: me.birthday_cashback || 0, challenges: challengesLive };
     S.hist = hist.map(h => ({ brand: h.brand, place: h.place, at: isoToLocal(h.at), sum: h.total,
       plus: h.refunded ? 0 : h.cashback, minus: h.refunded ? 0 : h.bonus_used, refunded: h.refunded }));
     S.events = events.slice().reverse().map(e => ({ e: e.emoji, text: e.text, at: isoToLocal(e.at) }));
@@ -77,6 +80,30 @@
     if (S.profileDone) S.onboarded = true;     // старый клиент на новом телефоне — без повторного знакомства
     save(); go(S.profileDone ? 'home' : 'setup');
   }
+
+  function applyConfig(c) {
+    if (Array.isArray(c.levels) && c.levels.length) LEVELS = c.levels;
+    if (c.welcome_bonus != null) WELCOME_BONUS = c.welcome_bonus;
+    if (c.referral_bonus != null) REFERRAL_BONUS = c.referral_bonus;
+    if (c.birthday) BIRTHDAY = c.birthday;
+    PROMOS = c.promos || [];
+    if (c.menu) window.MENU = c.menu;           // меню из админки; иначе — вшитое в js/data.js
+  }
+  // Челленджи: в демо — показательные, с сервером — настоящие, с прогрессом клиента
+  const BRAND_IN = { wd: ' в WeDrink', db: ' в DearBox', '': ' в любом из брендов' };
+  function challenges() {
+    if (!LIVE) return CHALLENGES.map(ch => { const p = Math.min(S.ch[ch.id] || 0, ch.goal); return Object.assign({}, ch, { p, done: p >= ch.goal }); });
+    return ((S.live && S.live.challenges) || []).map(ch => {
+      const until = ch.ends_on.slice(8, 10) + '.' + ch.ends_on.slice(5, 7);
+      const auto = ch.kind === 'spend' ? `Купите на ${fmt(ch.goal)} ₸${BRAND_IN[ch.brand]} до ${until}.`
+        : ch.kind === 'both_brands' ? 'Купите хотя бы по одному напитку в WeDrink и в DearBox.'
+        : `Сделайте ${ch.goal} покупок${BRAND_IN[ch.brand]} до ${until}.`;
+      return { id: 's' + ch.id, e: ch.emoji, title: ch.title, cond: ch.description || auto, goal: ch.goal, until,
+        reward: ch.reward_bonus ? `+${fmt(ch.reward_bonus)} бонусов` : ch.reward_text, spend: ch.kind === 'spend',
+        bg: ch.color || 'linear-gradient(135deg,#12A89D,#0B7F77)', p: ch.progress, done: ch.done };
+    });
+  }
+  const chCount = ch => ch.spend ? `${fmt(ch.p)} из ${fmt(ch.goal)} ₸` : `${ch.p} из ${ch.goal}`;
 
   function tgWebAppRequest() {
     return api('/auth/telegram/webapp', { method: 'POST', body: { initData: TG.initData, ref: store.get('club:ref') } });
@@ -249,18 +276,18 @@
       ${unreadGifts() ? `<div class="card next tappable" style="margin-top:12px" onclick="A.go('gifts')">
         <div class="chest" style="background:#E3F5F2">🎀</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">›</div></div>` : ''}
 
-      <h2>Челленджи</h2>
-      <div class="scroll">${CHALLENGES.map(ch => {
-        const p = Math.min(S.ch[ch.id] || 0, ch.goal), done = p >= ch.goal;
-        return `<div class="ch tappable ${done ? 'done' : ''}" style="background:${ch.bg}" onclick="A.go('challenge/${ch.id}')">
-          <div class="t">${ch.e} ${ch.title}</div><div class="d">Награда: ${ch.reward}</div>
-          <div class="progress"><i style="width:${p / ch.goal * 100}%"></i></div>
-          <div class="m"><span>${done ? 'Выполнено ✓' : `${p} из ${ch.goal}`}</span><span>до ${ch.until}</span></div></div>`;
-      }).join('')}</div>
+      ${challenges().length ? `<h2>Челленджи</h2>
+      <div class="scroll">${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" style="background:${ch.bg}" onclick="A.go('challenge/${ch.id}')">
+          <div class="t">${ch.e} ${esc(ch.title)}</div><div class="d">Награда: ${esc(ch.reward)}</div>
+          <div class="progress"><i style="width:${Math.min(ch.p / ch.goal, 1) * 100}%"></i></div>
+          <div class="m"><span>${ch.done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>`).join('')}</div>` : ''}
 
-      <h2>Акции</h2>
-      <div class="card next"><div class="chest" style="background:#FFE3EA">🎂</div>
-        <div><b>Неделя дня рождения</b><p>Кэшбэк 15% за неделю до и после вашего дня рождения.</p></div></div>
+      ${BIRTHDAY.enabled || PROMOS.length ? '<h2>Акции</h2>' : ''}
+      ${BIRTHDAY.enabled ? `<div class="card next"><div class="chest" style="background:#FFE3EA">🎂</div>
+        <div><b>Неделя дня рождения${LIVE && S.live && S.live.bday ? ' — уже действует!' : ''}</b>
+        <p>Кэшбэк ${BIRTHDAY.cashback}% за ${BIRTHDAY.days} дн. до и после вашего дня рождения.${S.user && S.user.birthday ? '' : ' Укажите дату рождения в профиле.'}</p></div></div>` : ''}
+      ${PROMOS.map(pr => `<div class="card next" style="margin-top:10px"><div class="chest" style="background:#FFF3D6">${esc(pr.emoji)}</div>
+        <div><b>${esc(pr.title)}</b><p>${esc(pr.text)}</p></div></div>`).join('')}
       <div style="height:8px"></div>
     </div>`;
   };
@@ -332,17 +359,17 @@
 
   // ---------- Челлендж ----------
   V.challenge = id => {
-    const ch = CHALLENGES.find(c => c.id === id); if (!ch) return V.home();
-    const p = Math.min(S.ch[id] || 0, ch.goal), done = p >= ch.goal;
+    const ch = challenges().find(c => c.id === id); if (!ch) return V.home();
+    const p = ch.p, done = ch.done;
     return `${bar('Челлендж')}
     <div class="pad">
       <div class="hero" style="background:${ch.bg}"><div style="font-size:54px">${ch.e}</div>
-        <div style="font-size:26px;font-weight:900;margin-top:8px">${ch.title}</div>
-        <div class="progress" style="margin-top:16px;height:10px"><i style="width:${p / ch.goal * 100}%"></i></div>
-        <div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:700;font-size:14px"><span>${done ? 'Выполнено ✓' : `${p} из ${ch.goal}`}</span><span>до ${ch.until}</span></div></div>
+        <div style="font-size:26px;font-weight:900;margin-top:8px">${esc(ch.title)}</div>
+        <div class="progress" style="margin-top:16px;height:10px"><i style="width:${Math.min(p / ch.goal, 1) * 100}%"></i></div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:700;font-size:14px"><span>${done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>
       <div class="card list" style="margin-top:14px">
-        <div class="r"><div class="ic">🎯</div><div class="grow">Условие<div class="w" style="font-size:14px;color:var(--ink)">${ch.cond}</div></div></div>
-        <div class="r"><div class="ic">🎁</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${ch.reward}</div></div></div>
+        <div class="r"><div class="ic">🎯</div><div class="grow">Условие<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.cond)}</div></div></div>
+        <div class="r"><div class="ic">🎁</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.reward)}${done && !/бонус/.test(ch.reward) ? ' — покажите этот экран на кассе' : ''}</div></div></div>
         <div class="r"><div class="ic">ℹ️</div><div class="grow">Челленджи не влияют на уровень — он зависит только от суммы покупок.</div></div>
       </div>
     </div>`;
@@ -570,7 +597,8 @@
     tgShare() {
       const say = t => { const el = $('#tgWait'); if (el) el.textContent = t; };
       if (!TG.requestContact || !TG.isVersionAtLeast || !TG.isVersionAtLeast('6.9')) { say('Обновите Telegram до последней версии и попробуйте снова.'); return; }
-      TG.requestContact(shared => {
+      // Повторное нажатие, пока окно Telegram ещё открыто, вызывает ошибку — просто ждём ответа на первое
+      try { TG.requestContact(shared => {
         if (!shared) { say('Без номера войти не получится — нажмите кнопку ещё раз.'); return; }
         say('Проверяем…');
         let tries = 0;
@@ -582,7 +610,7 @@
           if (tries < 10) setTimeout(again, 1500); else say('Не получилось. Закройте приложение клуба и откройте снова.');
         };
         setTimeout(again, 1000);
-      });
+      }); } catch (e) { say('Подтвердите номер в окне Telegram.'); }
     },
     pickSex(s) { document.querySelectorAll('#sx button').forEach((b, i) => b.classList.toggle('on', (i === 0 ? 'f' : 'm') === s)); A._sex = s; },
     saveSetup() {
@@ -807,5 +835,5 @@
   render();
   refresh();
   if (LIVE && TG && !session) A.tgWebApp();   // внутри Telegram входим сразу, без кнопок
-  if (LIVE) api('/config').then(c => { srvCfg = c; if (!session) render(); }).catch(() => {});
+  if (LIVE) api('/config').then(c => { srvCfg = c; applyConfig(c); if (!typing()) render(); }).catch(() => {});
 })();

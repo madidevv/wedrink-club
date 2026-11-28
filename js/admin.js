@@ -8,7 +8,7 @@
 
   if (!Staff.key() || store.get('club:staffrole') !== 'owner') { app.innerHTML = Staff.loginView('Админка клуба', 'owner'); return; }
 
-  const TABS = [['stats', '📊', 'Сводка'], ['customers', '👥', 'Клиенты'], ['chats', '💬', 'Сообщения'], ['purchases', '🧾', 'Покупки']];
+  const TABS = [['stats', '📊', 'Сводка'], ['customers', '👥', 'Клиенты'], ['chats', '💬', 'Сообщения'], ['purchases', '🧾', 'Покупки'], ['settings', '⚙️', 'Настройки']];
 
   function shell(body) {
     app.className = 'app with-nav';
@@ -30,6 +30,7 @@
   const tg = n => fmt(n) + ' ₸';
   const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
   const monthName = ym => MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);           // 2026-11 → ноябрь 2026
+  const monthDay = d => d.slice(8, 10) + '.' + d.slice(5, 7);
   const day = d => d.length === 7 ? monthName(d) : d.slice(8, 10) + '.' + d.slice(5, 7);  // 2026-11-28 → 28.11
   const tile = (key, label, value, note, tone) => `<button class="card" onclick="Adm.detail('${key}')"
       style="text-align:left;font:inherit;color:inherit;cursor:pointer;${tone ? 'background:' + tone : ''}"><div class="muted small">${label}</div>
@@ -72,7 +73,8 @@
         ${tile('gifts', 'Подарки', `${fmt(g.used)} из ${fmt(g.issued)}`, 'выдано из открытых за период')}
         ${tile('referrals', 'Рефералы', `${fmt(r.converted)} из ${fmt(r.invited)}`, `купили · конверсия ${pct(r.conversion)}`)}
         ${tile('favorites', 'Избранные напитки', A.favorites[0] ? esc(A.favorites[0].item) : '—', A.favorites[0] ? `в избранном у ${fmt(A.favorites[0].count)}` : 'пока пусто')}
-        ${tile('soon', 'Челленджи и состав чека', 'скоро', 'нужны челленджи на сервере и Paloma')}
+        ${tile('challenges', 'Челленджи', `${fmt(A.challenges.completed)} выполнили`, `${fmt(A.challenges.participants)} участвуют · +${fmt(A.challenges.bonus_paid)} бонусов`)}
+        ${tile('soon', 'Состав чека', 'скоро', 'после подключения кассы Paloma')}
       </div>
       <div class="card" style="margin-top:10px;background:#FFF6DA;cursor:pointer" onclick="Adm.detail('bonuses')"><div class="muted small">Неиспользованные бонусы клиентов</div>
         <div style="font-size:30px;font-weight:900;margin-top:4px">${tg(b.liability)}</div>
@@ -110,7 +112,7 @@
         ${row('Сундуков ждут открытия', fmt(A.levels.chests_waiting), 'уровень достигнут, но сундук не открыт')}</div>`;
     },
     bonuses: () => {
-      const k = A.bonuses.issued_by_kind, names = { cashback: 'Кэшбэк', welcome: 'За профиль', referral: 'За друзей', manual: 'Вручную', gift: 'Подарки' };
+      const k = A.bonuses.issued_by_kind, names = { cashback: 'Кэшбэк', welcome: 'За профиль', referral: 'За друзей', manual: 'Вручную', gift: 'Подарки', challenge: 'Челленджи' };
       return `<h3>Бонусы</h3><div class="list">
         ${row('Начислено за период', fmt(A.bonuses.issued), pct(A.bonuses.issued_share) + ' от оборота')}
         ${Object.keys(k).map(x => row('— ' + (names[x] || x), fmt(k[x]))).join('')}
@@ -140,7 +142,11 @@
         ${A.referrals.top_inviters.map(t => row('— ' + esc(t.name), fmt(t.invited) + ' друзей')).join('')}</div>`,
     favorites: () => `<h3>Популярное в избранном</h3><div class="list">
         ${A.favorites.length ? A.favorites.map((f, i) => row(`${i + 1}. ${esc(f.item)}`, fmt(f.count))).join('') : '<p>Клиенты пока ничего не добавили в избранное.</p>'}</div>`,
-    soon: () => `<h3>Скоро</h3><p><b>Челленджи:</b> ${esc(A.challenges.note)}.</p><p><b>Популярность позиций и вкусов:</b> ${esc(A.receipt_items.note)}.</p>`,
+    challenges: () => `<h3>Челленджи</h3><div class="list">
+        ${A.challenges.items.length ? A.challenges.items.map(c => row(`${c.emoji} ${esc(c.title)}`, `${fmt(c.completed)} из ${fmt(c.participants)}`,
+          `${monthDay(c.starts_on)} — ${monthDay(c.ends_on)} · завершили ${pct(c.completion)} начавших`)).join('') : '<p>Челленджей за этот период не было. Создать — в «Настройках».</p>'}
+        ${row('Бонусов выплачено за челленджи', fmt(A.challenges.bonus_paid))}</div>`,
+    soon: () => `<h3>Скоро</h3><p><b>Популярность позиций и вкусов:</b> ${esc(A.receipt_items.note)}.</p>`,
   };
 
   async function customers(q = '') {
@@ -164,7 +170,8 @@
         <div class="r"><div class="grow">День рождения</div><b>${c.birthday ? c.birthday.split('-').reverse().join('.') : '—'}</b></div>
         <div class="r"><div class="grow">Активных подарков</div><b>${c.active_gifts}</b></div></div>
       <h2>Покупки</h2><div class="list">${buys.length ? buys.map(purchaseRow).join('') : '<div class="empty">Покупок пока нет</div>'}</div>
-      <button class="btn ghost" style="margin-top:12px" onclick="Staff.close();Adm.chat(${c.id},'${encodeURIComponent(c.name || '+7' + c.phone)}')">💬 Написать клиенту</button>`);
+      <button class="btn ghost" style="margin-top:12px" onclick="Staff.close();Adm.chat(${c.id},'${encodeURIComponent(c.name || '+7' + c.phone)}')">💬 Написать клиенту</button>
+      <button class="btn ghost" onclick="AdmSettings.bonus('${c.phone}','${encodeURIComponent(c.name || '+7' + c.phone)}')">🎁 Начислить или списать бонусы</button>`);
   }
 
   function purchaseRow(p) {
@@ -201,7 +208,7 @@
   window.Adm = {
     async open(t) {
       tab = t; store.set('club:admintab', t); loading();
-      try { await ({ stats, customers, chats, purchases })[t](); } catch (e) { if (e.status === 403) { Staff.store.set('club:staffkey', ''); location.reload(); } else fail(e); }
+      try { await ({ stats, customers, chats, purchases, settings: () => AdmSettings.render(shell) })[t](); } catch (e) { if (e.status === 403) { Staff.store.set('club:staffkey', ''); location.reload(); } else fail(e); }
     },
     search() { customers($('#q').value).catch(fail); },
     period(d) { period = d; store.set('club:adminperiod', String(d)); Adm.open('stats'); },
