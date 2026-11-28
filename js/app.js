@@ -27,6 +27,9 @@
   const LIVE = !!API_BASE;
   let session = store.get('club:session');
   let srvCfg = null;            // настройки сервера: включены ли вход по SMS и через Telegram
+  // Открыто как мини-приложение внутри Telegram (кнопка в боте): Telegram сам передаёт подписанные данные о клиенте
+  const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
+  if (TG) { try { TG.ready(); TG.expand(); } catch (e) {} }
   const refFromLink = new URLSearchParams(location.search).get('ref');
   if (refFromLink) store.set('club:ref', refFromLink.slice(0, 16));
 
@@ -73,6 +76,10 @@
     await sync();
     if (S.profileDone) S.onboarded = true;     // старый клиент на новом телефоне — без повторного знакомства
     save(); go(S.profileDone ? 'home' : 'setup');
+  }
+
+  function tgWebAppRequest() {
+    return api('/auth/telegram/webapp', { method: 'POST', body: { initData: TG.initData, ref: store.get('club:ref') } });
   }
 
   // ---------- Состояние ----------
@@ -145,7 +152,7 @@
       </div>
       <div class="spacer"></div>
       ${!LIVE || !srvCfg || srvCfg.telegram ? '<button class="btn tg" onclick="A.tgLogin()">Войти через Telegram</button>' : ''}
-      ${!LIVE || !srvCfg || srvCfg.sms ? '<button class="btn ' + (LIVE ? 'ghost' : 'brand') + '" onclick="A.go(\'phone\')">Войти по номеру телефона</button>' : ''}
+      ${!TG && (!LIVE || !srvCfg || srvCfg.sms) ? '<button class="btn ' + (LIVE ? 'ghost' : 'brand') + '" onclick="A.go(\'phone\')">Войти по номеру телефона</button>' : ''}
       <div class="legal">Продолжая, вы принимаете <a href="#/rules">правила клуба</a> и соглашаетесь на обработку персональных данных.</div>
     </div>`;
 
@@ -507,6 +514,7 @@
     },
     otpKey(e, el) { if (e.key === 'Backspace' && !el.value && +el.dataset.i > 0) document.querySelectorAll('.otp input')[+el.dataset.i - 1].focus(); },
     tgLogin() {
+      if (LIVE && TG) return A.tgWebApp();
       if (LIVE) return A.tgLive();
       modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Вход через Telegram</h3>
         <p>В рабочей версии откроется Telegram: нужно нажать «Подтвердить», и бот передаст номер телефона.</p>
@@ -519,22 +527,62 @@
       try { start = await api('/auth/telegram/start', { method: 'POST', body: { ref: store.get('club:ref') } }); }
       catch (e) { toast(e.message); return; }
       if (!start.link) { toast('Бот клуба ещё не настроен на сервере'); return; }
+      // Ссылка tg:// открывает приложение Telegram сразу. Ссылка https://t.me в установленном приложении клуба
+      // (и на iPhone) открывала пустую вкладку браузера с крестиком, которая оставалась висеть после возврата.
+      const u = new URL(start.link);
+      const appLink = `tg://resolve?domain=${u.pathname.slice(1)}&start=${encodeURIComponent(u.searchParams.get('start') || '')}`;
       const m = modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Подтвердите в Telegram</h3>
         <p>В боте клуба нажмите «Старт», затем «📱 Поделиться номером». После этого вернитесь сюда — вход выполнится сам.</p>
-        <a class="btn tg" style="margin-top:18px;text-decoration:none" href="${start.link}" target="_blank" rel="noopener">Открыть Telegram</a>
-        <p class="small" id="tgWait">Ждём подтверждения…</p></div>`);
-      window.open(start.link, '_blank');
+        <a class="btn tg" style="margin-top:18px;text-decoration:none" href="${appLink}">Открыть Telegram</a>
+        <p class="small" id="tgWait">Ждём подтверждения…</p>
+        <p class="small">Нет приложения Telegram? <a href="${start.link}" target="_blank" rel="noopener">Открыть в браузере</a></p></div>`);
+      location.href = appLink;                                 // страница при этом остаётся на месте
       const until = Date.now() + start.expires_minutes * 60000;
+      let timer = 0, busy = false;
       const poll = async () => {
-        if (!document.body.contains(m)) return;               // окно закрыли — перестаём ждать
+        clearTimeout(timer);
+        if (!document.body.contains(m)) { document.removeEventListener('visibilitychange', onBack); return; }  // окно закрыли
         if (Date.now() > until) { $('#tgWait').textContent = 'Время вышло. Закройте окно и попробуйте снова.'; return; }
+        if (busy) return;
+        busy = true;
         try {
           const st = await api('/auth/telegram/status?token=' + encodeURIComponent(start.token));
-          if (st.status === 'ok') { closeModal(); await afterLogin(st.session); return; }
+          if (st.status === 'ok') { document.removeEventListener('visibilitychange', onBack); closeModal(); await afterLogin(st.session); return; }
         } catch (e) { $('#tgWait').textContent = e.message; return; }
-        setTimeout(poll, 2000);
+        finally { busy = false; }
+        timer = setTimeout(poll, 2000);
       };
-      setTimeout(poll, 2000);
+      // Вернулись из Telegram — проверяем сразу, не дожидаясь таймера (в фоне телефон таймеры останавливает)
+      const onBack = () => { if (document.visibilityState === 'visible') poll(); };
+      document.addEventListener('visibilitychange', onBack);
+      timer = setTimeout(poll, 2000);
+    },
+    // Вход внутри Telegram: без ссылок и ожидания — сервер проверяет подпись Telegram
+    async tgWebApp() {
+      const r = await tgWebAppRequest().catch(e => { toast(e.message); return null; });
+      if (!r) return;
+      if (r.status === 'ok') { closeModal(); await afterLogin(r.session); return; }
+      modal(`<div style="text-align:center"><div style="font-size:54px">📱</div><h3>Поделитесь номером</h3>
+        <p>По номеру мы найдём ваши бонусы в WeDrink и DearBox. Это нужно один раз — дальше вход будет автоматическим.</p>
+        <button class="btn tg" style="margin-top:18px" onclick="A.tgShare()">Поделиться номером</button>
+        <p class="small" id="tgWait"></p></div>`);
+    },
+    tgShare() {
+      const say = t => { const el = $('#tgWait'); if (el) el.textContent = t; };
+      if (!TG.requestContact || !TG.isVersionAtLeast || !TG.isVersionAtLeast('6.9')) { say('Обновите Telegram до последней версии и попробуйте снова.'); return; }
+      TG.requestContact(shared => {
+        if (!shared) { say('Без номера войти не получится — нажмите кнопку ещё раз.'); return; }
+        say('Проверяем…');
+        let tries = 0;
+        const again = async () => {   // контакт приходит боту, а не приложению — ждём, пока бот его привяжет
+          tries++;
+          let r;
+          try { r = await tgWebAppRequest(); } catch (e) { say(e.message); return; }
+          if (r.status === 'ok') { closeModal(); await afterLogin(r.session); return; }
+          if (tries < 10) setTimeout(again, 1500); else say('Не получилось. Закройте приложение клуба и откройте снова.');
+        };
+        setTimeout(again, 1000);
+      });
     },
     pickSex(s) { document.querySelectorAll('#sx button').forEach((b, i) => b.classList.toggle('on', (i === 0 ? 'f' : 'm') === s)); A._sex = s; },
     saveSetup() {
@@ -747,7 +795,8 @@
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   let deferredPrompt = null;
   function showInstallHint() {
-    const el = $('#install'); if (!el || standalone || S.installHidden) return;
+    // Из мини-приложения Telegram добавить на экран «Домой» нельзя — баннер не показываем
+    const el = $('#install'); if (!el || standalone || S.installHidden || TG) return;
     if (deferredPrompt) el.classList.add('on');
     else if (isIOS) { $('#installText').innerHTML = '<b>Добавьте на экран «Домой»</b>В Safari: «Поделиться» ⬆️ → «На экран Домой»'; $('#installBtn').style.display = 'none'; el.classList.add('on'); }
   }
@@ -757,5 +806,6 @@
 
   render();
   refresh();
+  if (LIVE && TG && !session) A.tgWebApp();   // внутри Telegram входим сразу, без кнопок
   if (LIVE) api('/config').then(c => { srvCfg = c; if (!session) render(); }).catch(() => {});
 })();
