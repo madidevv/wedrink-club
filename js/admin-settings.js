@@ -22,6 +22,33 @@
   const err = t => `<p id="setErr" style="color:var(--bad);font-weight:700;margin-top:10px">${t || ''}</p>`;
   const showErr = e => { const el = $('#setErr'); if (el) el.textContent = e.message; else toast(e.message); };
 
+  function pickImage(maxSide) {
+    return new Promise((resolve, reject) => {
+      const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*';
+      input.onchange = () => {
+        const file = input.files[0]; if (!file) return reject(new Error('Файл не выбран'));
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          let data = c.toDataURL('image/webp', 0.85);
+          if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/png');   // старый Safari не умеет WebP
+          URL.revokeObjectURL(img.src); resolve(data);
+        };
+        img.onerror = () => reject(new Error('Не удалось открыть картинку'));
+        img.src = URL.createObjectURL(file);
+      };
+      input.click();
+    });
+  }
+  // Кнопка «Загрузить»: url пишется в скрытое поле hidId, превью — в imgId
+  const imgField = (hidId, value, fallback, size = 64) => `<input type="hidden" id="${hidId}" value="${esc(value || '')}">
+    <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+      <img id="${hidId}P" src="${esc(Staff.media(value) || fallback || '')}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:12px;background:var(--soft);${value || fallback ? '' : 'visibility:hidden'}">
+      <button class="chipbtn" onclick="AdmSet.upload('${hidId}')">📷 Загрузить</button>
+      <button class="chipbtn" onclick="AdmSet.clearImg('${hidId}','${esc(fallback || '')}')">Убрать</button></div>`;
+
   async function load() { [S, CH] = await Promise.all([api('/admin/settings'), api('/admin/challenges')]); }
 
   function status(ch) {
@@ -39,7 +66,7 @@
     const edit = fn => `<button class="chipbtn" onclick="${fn}">Изменить</button>`;
     shell(`
       <p class="muted small" style="margin:2px 4px 0">Изменения сразу действуют для всех клиентов: в приложении и при начислениях на кассе.</p>
-      ${card('Уровни и кэшбэк', `<div class="list">${S.levels.map(l => `<div class="r"><img src="img/pets/${l.n}.webp" alt="" style="width:44px;height:44px;flex:none">
+      ${card('Уровни и кэшбэк', `<div class="list">${S.levels.map(l => `<div class="r"><img src="${esc(Staff.pet(l))}" alt="" style="width:44px;height:44px;flex:none;object-fit:contain">
           <div class="grow">${l.n}. ${esc(l.name)}
           <div class="w">от ${fmt(l.from)} ₸ · подарок: ${l.gift.e} ${esc(l.gift.title)}</div></div><b>${l.cb}%</b></div>`).join('')}</div>`, edit('AdmSet.levels()'))}
       ${card('Бонусы', `<div class="list"><div class="r"><div class="grow">За заполненный профиль</div><b>${fmt(S.welcome_bonus)}</b></div>
@@ -49,7 +76,7 @@
           : 'Выключено.'}</p>`, edit('AdmSet.birthday()'))}
       ${card('Челленджи', `<div class="list">${CH.length ? CH.map(ch => { const [st, color] = status(ch); return `<div class="r tappable" onclick="AdmSet.challenge(${ch.id})">
           <div class="grow">${ch.emoji} ${esc(ch.title)}<div class="w">${day(ch.starts_on)} — ${day(ch.ends_on)} · выполнили ${fmt(ch.completed)} ·
-          награда ${ch.reward_bonus ? '+' + fmt(ch.reward_bonus) : esc(ch.reward_text)}</div></div><b style="color:${color};font-size:13px">${st}</b></div>`; }).join('')
+          награда: ${esc(ch.reward_label)}</div></div><b style="color:${color};font-size:13px">${st}</b></div>`; }).join('')
           : '<p class="muted small">Челленджей пока нет — клиенты не видят этот раздел.</p>'}</div>`, `<button class="chipbtn" onclick="AdmSet.challenge()">+ Новый</button>`)}
       ${card('Акции (объявления)', `<div class="list">${S.promos.length ? S.promos.map((p, i) => `<div class="r tappable" onclick="AdmSet.promo(${i})">
           <div class="grow">${p.emoji} ${esc(p.title)}<div class="w">${esc(p.text)}</div></div><div class="go">›</div></div>`).join('')
@@ -91,16 +118,21 @@
       modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней: под них нарисованы персонажи. Порог — сумма всех покупок клиента. Уровень не понижается.
         Картинки персонажей постоянные; значок-эмодзи нужен только для текстов — сообщений в Telegram и push.</p>
         ${S.levels.map((l, i) => `<div class="card" style="margin-top:10px;padding:12px">
-          <div style="display:flex;align-items:center;gap:10px"><img src="img/pets/${l.n}.webp" alt="" style="width:64px;height:64px"><b>Уровень ${l.n}</b></div>
+          <b>Уровень ${l.n}</b>${lbl('Картинка персонажа')}${imgField('lI' + i, l.image, 'img/pets/' + l.n + '.webp')}
           <div class="grid2" style="grid-template-columns:1fr 110px">${'<div>' + lbl('Имя персонажа') + inp('lN' + i, l.name) + '</div><div>' + lbl('Значок в сообщениях') + inp('lE' + i, l.e) + '</div>'}
           ${'<div>' + lbl('Порог, ₸') + inp('lF' + i, l.from, 'number', i === 0 ? 'disabled' : '') + '</div><div>' + lbl('Кэшбэк, %') + inp('lC' + i, l.cb, 'number') + '</div>'}</div>
           ${lbl('Подарок в сундуке')}${inp('lG' + i, l.gift.title)}
-          <div class="grid2"><div>${lbl('Где выдают')}${inp('lB' + i, l.gift.brand)}</div><div>${lbl('Эмодзи подарка')}${inp('lGE' + i, l.gift.e)}</div></div></div>`).join('')}
+          ${lbl('Описание подарка (необязательно)')}<textarea class="mini" id="lGD${i}" maxlength="200" rows="2">${esc(l.gift.description || '')}</textarea>
+          <div class="grid2"><div>${lbl('Где выдают')}${inp('lB' + i, l.gift.brand)}</div><div>${lbl('Эмодзи подарка')}${inp('lGE' + i, l.gift.e)}</div></div>
+          <div class="grid2"><div>${lbl('Действует, дней')}${inp('lGV' + i, l.gift.valid_days || 30, 'number')}</div><div></div></div>
+          ${lbl('Картинка подарка (необязательно)')}${imgField('lGI' + i, l.gift.image, '', 56)}</div>`).join('')}
         ${err()}${saveBtn('AdmSet.saveLevels()')}`);
     },
     async saveLevels() {
       const levels = S.levels.map((l, i) => ({ n: i + 1, name: val('lN' + i), e: val('lE' + i), from: i === 0 ? 0 : num('lF' + i), cb: num('lC' + i),
-        gift: { title: val('lG' + i), brand: val('lB' + i), e: val('lGE' + i) } }));
+        image: val('lI' + i),
+        gift: { title: val('lG' + i), brand: val('lB' + i), e: val('lGE' + i), description: val('lGD' + i),
+          image: val('lGI' + i), valid_days: num('lGV' + i) || 30 } }));
       await save({ levels });
     },
     bonuses() {
@@ -145,14 +177,24 @@
         <div class="grid2"><div>${lbl('Цель')}${inp('cG', ch.goal, 'number')}</div>
           <div>${lbl('Бренд')}<select class="mini" id="cB">${[['', 'Любой'], ['wd', 'WeDrink'], ['db', 'DearBox']].map(([k, t]) => `<option value="${k}" ${k === ch.brand ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
         <div class="grid2"><div>${lbl('Начало')}${inp('cS', ch.starts_on, 'date')}</div><div>${lbl('Конец (включительно)')}${inp('cF', ch.ends_on, 'date')}</div></div>
-        <div class="grid2"><div>${lbl('Награда, бонусов')}${inp('cR', ch.reward_bonus, 'number')}</div><div>${lbl('или текст награды')}${inp('cRT', ch.reward_text, 'text', 'placeholder="Топпинг в подарок"')}</div></div>
-        <p class="muted small" style="margin-top:6px">Текстовую награду (подарок) выдаёт кассир — клиент покажет выполненный челлендж в приложении.</p>
+        ${lbl('Награда')}<select class="mini" id="cRType" onchange="AdmSet.rewardChanged()">
+          ${[['bonus', 'Бонусы'], ['gift', 'Подарок (QR-код для кассы)'], ['boost', 'Повышенный кэшбэк на время']].map(([k, t]) => `<option value="${k}" ${k === (ch.reward_type || 'bonus') ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <div id="rwBonus">${lbl('Сколько бонусов')}${inp('cR', ch.reward_bonus || 300, 'number')}</div>
+        <div id="rwGift">${lbl('Какой подарок')}${inp('cRT', ch.reward_text, 'text', 'maxlength="80" placeholder="Топпинг в подарок"')}
+          <p class="muted small" style="margin-top:6px">Клиент получит подарок с QR-кодом в «Мои подарки», кассир отсканирует его — подарок отметится выданным.</p></div>
+        <div id="rwBoost" class="grid2"><div>${lbl('Кэшбэк, %')}${inp('cBP', ch.boost_percent || 15, 'number')}</div><div>${lbl('На сколько дней')}${inp('cBD', ch.boost_days || 3, 'number')}</div></div>
         ${lbl('Цвет карточки')}<div style="display:flex;gap:8px">${COLORS.map(c => `<button class="colorbtn ${c === ch.color ? 'on' : ''}" style="background:${c}" onclick="AdmSet.pickColor(this)" data-c="${c}"></button>`).join('')}</div>
         <div class="r" style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><b>Включён</b>
           <button class="switch ${ch.active ? 'on' : ''}" id="cOn" onclick="this.classList.toggle('on')"></button></div>
         ${err()}${saveBtn(`AdmSet.saveChallenge(${id || 0})`)}
         ${id ? `<button class="btn ghost" style="color:var(--bad)" onclick="AdmSet.deleteChallenge(${id})">Удалить</button>` : ''}`);
-      AdmSet.kindChanged(true);
+      AdmSet.kindChanged(true); AdmSet.rewardChanged();
+    },
+    rewardChanged() {
+      const t = val('cRType');
+      $('#rwBonus').style.display = t === 'bonus' ? '' : 'none';
+      $('#rwGift').style.display = t === 'gift' ? '' : 'none';
+      $('#rwBoost').style.display = t === 'boost' ? '' : 'none';
     },
     kindChanged(initial) {
       const both = val('cK') === 'both_brands';
@@ -163,7 +205,9 @@
     async saveChallenge(id) {
       const color = ($('.colorbtn.on') || {}).dataset ? $('.colorbtn.on').dataset.c : COLORS[0];
       const body = { title: val('cT'), emoji: val('cE') || '🔥', description: val('cD'), kind: val('cK'), brand: val('cB'), goal: num('cG'),
-        reward_bonus: num('cR') || 0, reward_text: val('cRT'), starts_on: val('cS'), ends_on: val('cF'), color, active: $('#cOn').classList.contains('on') };
+        reward_type: val('cRType'), reward_bonus: val('cRType') === 'bonus' ? num('cR') : 0, reward_text: val('cRType') === 'gift' ? val('cRT') : '',
+        boost_percent: val('cRType') === 'boost' ? num('cBP') : 0, boost_days: val('cRType') === 'boost' ? num('cBD') : 0,
+        starts_on: val('cS'), ends_on: val('cF'), color, active: $('#cOn').classList.contains('on') };
       try { await api(id ? '/admin/challenges/' + id : '/admin/challenges', { method: id ? 'PUT' : 'POST', body }); Staff.close(); toast('Челлендж сохранён'); await AdmSettings.render(shell); }
       catch (e) { showErr(e); }
     },
@@ -185,12 +229,14 @@
         ${err()}${saveBtn('AdmSet.saveMenu()')}`);
     },
     addCat() { $('#menuEd').insertAdjacentHTML('beforeend', catBlock(['Новая категория', []])); },
-    addItem(btn) { btn.insertAdjacentHTML('beforebegin', itemRow(['', '', 0, '🥤', '#F3E3D3', false])); },
+    addItem(btn) { btn.insertAdjacentHTML('beforebegin', itemRow(['', '', 0, '🥤', '#F3E3D3', false, '', ''])); },
     async saveMenu() {
       const cats = $$('#menuEd .mcat').map(c => [c.querySelector('.mcatname').value.trim(), [...c.querySelectorAll('.mitem')].map(r => {
         const f = r.querySelectorAll('input');
         // поля по порядку: 0 эмодзи, 1 название, 2 цена, 3 отметка, 4 «от»
-        return [f[1].value.trim(), f[3].value.trim(), Number(f[2].value) || 0, f[0].value.trim() || '🥤', r.dataset.bg || '#F3E3D3', f[4].checked];
+        const q = c => r.querySelector(c);
+        return [q('.m-n').value.trim(), q('.m-note').value.trim(), Number(q('.m-p').value) || 0, q('.m-e').value.trim() || '🥤',
+          r.dataset.bg || '#F3E3D3', q('.m-from').checked, q('.m-photo').value, q('.m-desc').value.trim()];
       }).filter(i => i[0])]).filter(c => c[0]);
       const menu = AdmSet._menu.base; menu[AdmSet._menu.brand] = cats;
       await save({ menu });
@@ -201,6 +247,20 @@
         modal(`<h3>Журнал действий</h3><div class="list">${rows.length ? rows.map(logLine).join('') : '<p>Пока пусто.</p>'}</div>
           <button class="btn ghost" style="margin-top:12px" onclick="Staff.close()">Закрыть</button>`);
       } catch (e) { toast(e.message); }
+    },
+    async upload(hidId) {
+      try {
+        const data = await pickImage(hidId.startsWith('mPh') ? 600 : 700);
+        toast('Загружаем…');
+        const r = await api('/admin/upload', { method: 'POST', body: { data } });
+        $('#' + hidId).value = r.url;
+        const p = $('#' + hidId + 'P'); p.src = Staff.media(r.url); p.style.visibility = '';
+        toast('Картинка загружена — не забудьте «Сохранить»');
+      } catch (e) { toast(e.message); }
+    },
+    clearImg(hidId, fallback) {
+      $('#' + hidId).value = '';
+      const p = $('#' + hidId + 'P'); if (fallback) p.src = fallback; else p.style.visibility = 'hidden';
     },
     async saveBonus(phone) {
       try {
@@ -216,14 +276,20 @@
         <button class="chipbtn" onclick="if(confirm('Удалить категорию со всеми позициями?'))this.closest('.mcat').remove()">✕</button></div>
       ${items.map(itemRow).join('')}<button class="chipbtn" style="margin-top:8px" onclick="AdmSet.addItem(this)">+ Позиция</button></div>`;
   }
+  let photoSeq = 0;
   function itemRow(i) {
-    return `<div class="mitem" data-bg="${esc(i[4])}" style="display:grid;grid-template-columns:44px 1fr 84px 30px;gap:6px;margin-top:8px;align-items:center">
-      <input class="mini" value="${esc(i[3])}" style="text-align:center;padding:10px 4px" title="Эмодзи">
-      <input class="mini" value="${esc(i[0])}" placeholder="Название">
-      <input class="mini" type="number" value="${i[2]}" placeholder="Цена">
+    const id = 'mPh' + (photoSeq++);
+    return `<div class="mitem" data-bg="${esc(i[4])}" style="display:grid;grid-template-columns:44px 1fr 84px 30px;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);align-items:center">
+      <input class="mini m-e" value="${esc(i[3])}" style="text-align:center;padding:10px 4px" title="Эмодзи (если нет фото)">
+      <input class="mini m-n" value="${esc(i[0])}" placeholder="Название">
+      <input class="mini m-p" type="number" value="${i[2]}" placeholder="Цена">
       <button class="chipbtn" style="padding:6px" onclick="this.closest('.mitem').remove()">✕</button>
-      <span></span><input class="mini" value="${esc(i[1])}" placeholder="Отметка (хит, новинка…)" style="font-size:13px">
-      <label class="small muted" style="display:flex;gap:4px;align-items:center;grid-column:span 2"><input type="checkbox" ${i[5] ? 'checked' : ''}> цена «от»</label></div>`;
+      <span></span><input class="mini m-note" value="${esc(i[1])}" placeholder="Отметка (хит, новинка…)" style="font-size:13px">
+      <label class="small muted" style="display:flex;gap:4px;align-items:center;grid-column:span 2"><input class="m-from" type="checkbox" ${i[5] ? 'checked' : ''}> цена «от»</label>
+      <span></span><input class="mini m-desc" value="${esc(i[7] || '')}" maxlength="200" placeholder="Описание (необязательно)" style="font-size:13px;grid-column:span 3">
+      <div style="grid-column:2 / span 3"><input type="hidden" class="m-photo" id="${id}" value="${esc(i[6] || '')}">
+        <div style="display:flex;align-items:center;gap:8px"><img id="${id}P" src="${esc(Staff.media(i[6]))}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;${i[6] ? '' : 'visibility:hidden'}">
+        <button class="chipbtn" onclick="AdmSet.upload('${id}')">📷 Фото</button><button class="chipbtn" onclick="AdmSet.clearImg('${id}','')">Убрать</button></div></div></div>`;
   }
   // Порядок полей в itemRow: эмодзи, название, цена, (кнопка), отметка, «от» — saveMenu читает их по номерам
   async function save(changes) {

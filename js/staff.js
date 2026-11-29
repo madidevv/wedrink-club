@@ -26,6 +26,9 @@
     },
     // Для аргументов в onclick: кодирует и кавычки, и скобки — данные клиента не превратятся в код
     arg: s => encodeURIComponent(String(s == null ? '' : s)).replace(/['()*!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
+    // Картинка: загруженная в админке (/media/… на сервере клуба) или встроенная в сайт
+    media: u => u && u.startsWith('/media/') ? Staff.apiBase() + u : (u || ''),
+    pet: l => l && l.image ? Staff.media(l.image) : 'img/pets/' + (l ? l.n : 1) + '.webp',
     fmt: n => Math.round(n || 0).toLocaleString('ru-RU').replace(/ /g, ' '),
     esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     when(iso) {

@@ -74,7 +74,8 @@
         ${tile('referrals', 'Рефералы', `${fmt(r.converted)} из ${fmt(r.invited)}`, `купили · конверсия ${pct(r.conversion)}`)}
         ${tile('favorites', 'Избранные напитки', A.favorites[0] ? esc(A.favorites[0].item) : '—', A.favorites[0] ? `в избранном у ${fmt(A.favorites[0].count)}` : 'пока пусто')}
         ${tile('challenges', 'Челленджи', `${fmt(A.challenges.completed)} выполнили`, `${fmt(A.challenges.participants)} участвуют · +${fmt(A.challenges.bonus_paid)} бонусов`)}
-        ${tile('soon', 'Состав чека', 'скоро', 'после подключения кассы Paloma')}
+        ${A.receipt_items.available ? tile('items', 'Популярные позиции', esc(A.receipt_items.items[0].name), `${fmt(A.receipt_items.items[0].qty)} шт. за период`)
+          : tile('soon', 'Состав чека', 'скоро', 'когда касса начнёт его передавать')}
       </div>
       <div class="card" style="margin-top:10px;background:#FFF6DA;cursor:pointer" onclick="Adm.detail('bonuses')"><div class="muted small">Неиспользованные бонусы клиентов</div>
         <div style="font-size:30px;font-weight:900;margin-top:4px">${tg(b.liability)}</div>
@@ -147,6 +148,7 @@
           `${monthDay(c.starts_on)} — ${monthDay(c.ends_on)} · завершили ${pct(c.completion)} начавших`)).join('') : '<p>Челленджей за этот период не было. Создать — в «Настройках».</p>'}
         ${row('Бонусов выплачено за челленджи', fmt(A.challenges.bonus_paid))}</div>`,
     soon: () => `<h3>Скоро</h3><p><b>Популярность позиций и вкусов:</b> ${esc(A.receipt_items.note)}.</p>`,
+    items: () => `<h3>Популярные позиции</h3><div class="list">${A.receipt_items.items.map((i, n) => row(`${n + 1}. ${esc(i.name)}`, fmt(i.qty) + ' шт.', tg(i.revenue))).join('')}</div>`,
   };
 
   async function customers(q = '') {
@@ -161,7 +163,7 @@
 
   async function customer(phone) {
     const [c, buys] = await Promise.all([api('/admin/customers/' + phone), api('/admin/purchases?limit=50&client=' + phone)]);
-    modal(`<div class="next"><div class="chest pet-box"><img src="img/pets/${c.level.n}.webp" alt=""></div>
+    modal(`<div class="next"><div class="chest pet-box"><img src="${esc(Staff.pet(c.level))}" alt=""></div>
         <div><b style="font-size:18px">${esc(c.name || 'Без имени')}</b><p>+7 ${c.phone}${c.telegram ? ' · Telegram ✓' : ''}</p></div></div>
       <div class="card list" style="margin-top:12px">
         <div class="r"><div class="grow">Баланс</div><b>${fmt(c.balance)} бонусов</b></div>

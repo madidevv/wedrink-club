@@ -69,11 +69,12 @@
     S.user = { phone: me.phone, name: me.name, birthday: me.birthday, gender: me.gender, telegram: me.telegram };
     S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
     S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code,
-      bday: me.birthday_cashback || 0, challenges: challengesLive };
+      bday: me.birthday_cashback || 0, boost: me.boost || null, challenges: challengesLive };
     S.hist = hist.map(h => ({ brand: h.brand, place: h.place, at: isoToLocal(h.at), sum: h.total,
       plus: h.refunded ? 0 : h.cashback, minus: h.refunded ? 0 : h.bonus_used, refunded: h.refunded }));
     S.events = events.slice().reverse().map(e => ({ e: e.emoji, text: e.text, at: isoToLocal(e.at) }));
     S.gifts = gifts.filter(g => !g.expired || g.used).map(g => ({ id: g.id, e: g.emoji, title: g.title, brand: g.brand,
+      desc: g.description || '', image: g.image || '',
       until: isoDay(g.valid_until), code: g.code, used: g.used }));
     S.chat = chat.map(m => ({ from: m.author === 'client' ? 'me' : 'them', text: m.text, at: isoToLocal(m.at) }));
     S.favs = favs;
@@ -110,7 +111,7 @@
         : ch.kind === 'both_brands' ? 'Купите хотя бы по одному напитку в WeDrink и в DearBox.'
         : `Сделайте ${ch.goal} покупок${BRAND_IN[ch.brand]} до ${until}.`;
       return { id: 's' + ch.id, e: ch.emoji, title: ch.title, cond: ch.description || auto, goal: ch.goal, until,
-        reward: ch.reward_bonus ? `+${fmt(ch.reward_bonus)} бонусов` : ch.reward_text, spend: ch.kind === 'spend',
+        reward: ch.reward_label || (ch.reward_bonus ? `+${fmt(ch.reward_bonus)} бонусов` : ch.reward_text), spend: ch.kind === 'spend',
         bg: ch.color || 'linear-gradient(135deg,#12A89D,#0B7F77)', p: ch.progress, done: ch.done };
     });
   }
@@ -142,6 +143,10 @@
     const sub = await pushSubscription();
     if (sub) { await api('/me/push', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
   }
+
+  // Картинки: загруженные владельцем (/media/… на сервере клуба) или встроенные персонажи
+  const media = u => u && u.startsWith('/media/') ? API_BASE + u : (u || '');
+  const petSrc = l => l && l.image ? media(l.image) : 'img/pets/' + (l ? l.n : 1) + '.webp';
 
   function tgWebAppRequest() {
     return api('/auth/telegram/webapp', { method: 'POST', body: { initData: TG.initData, ref: store.get('club:ref') } });
@@ -293,8 +298,9 @@
       <button id="installBtn" onclick="A.install()">Установить</button><button class="x" onclick="A.hideInstall()">✕</button></div>
     <div class="pad">
       <div class="hero">
-        <div class="char"><img src="img/pets/${c.n}.webp" alt="${esc(c.name)}"></div>
+        <div class="char"><img src="${petSrc(c)}" alt="${esc(c.name)}"></div>
         <div class="lvl">Уровень ${c.n} · ${c.name}</div>
+        ${LIVE && S.live && S.live.boost ? `<div class="lvl" style="background:rgba(255,197,49,.92);color:var(--ink);margin-top:6px;max-width:calc(100% - 118px)">🚀 Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
         <div class="row">
@@ -355,9 +361,9 @@
     </div>`;
   };
   function itemRow(i) {
-    const [n, note, price, e, bg, from] = i, off = note === 'нет в наличии';
+    const [n, note, price, e, bg, from, photo] = i, off = note === 'нет в наличии';
     const key = JSON.stringify(n).replace(/"/g, '&quot;');
-    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${esc(bg)}">${esc(e)}</div>
+    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${esc(bg)}">${photo ? `<img src="${esc(media(photo))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">` : esc(e)}</div>
       <div><div class="n">${esc(n)}</div>${note ? `<div class="s ${off ? 'tag-off' : 'tag-hot'}">${esc(note)}</div>` : ''}<div class="p">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
       <button class="fav" onclick="event.stopPropagation();A.fav(${key})">${S.favs.includes(n) ? '❤️' : '🤍'}</button></div>`;
   }
@@ -371,7 +377,7 @@
     <div class="pad">
       <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Новый персонаж — в сундуке следующего уровня.</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
-        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="img/pets/${l.n}.webp" alt=""></div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
+        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
         : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
       <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
@@ -412,7 +418,7 @@
         <div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:700;font-size:14px"><span>${done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>
       <div class="card list" style="margin-top:14px">
         <div class="r"><div class="ic">🎯</div><div class="grow">Условие<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.cond)}</div></div></div>
-        <div class="r"><div class="ic">🎁</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.reward)}${done && !/бонус/.test(ch.reward) ? ' — покажите этот экран на кассе' : ''}</div></div></div>
+        <div class="r"><div class="ic">🎁</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.reward)}${done && /подар|топпинг|напит/i.test(ch.reward) ? ' — подарок в «Мои подарки»' : ''}</div></div></div>
         <div class="r"><div class="ic">ℹ️</div><div class="grow">Челленджи не влияют на уровень — он зависит только от суммы покупок.</div></div>
       </div>
     </div>`;
@@ -422,7 +428,8 @@
   V.gifts = () => `${bar('Мои подарки', 'profile')}
     <div class="pad">${S.gifts.length ? S.gifts.map(g => `
       <div class="card gift ${g.used ? 'used' : 'tappable'}" style="margin-bottom:10px" ${g.used ? '' : `onclick="A.showGift('${g.id}')"`}>
-        <div class="ge">${g.e}</div><div class="grow"><b>${esc(g.title)}</b><div class="muted small" style="margin-top:3px">${g.brand} · до ${g.until}</div></div>
+        <div class="ge">${g.image ? `<img src="${esc(media(g.image))}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">` : esc(g.e)}</div>
+        <div class="grow"><b>${esc(g.title)}</b><div class="muted small" style="margin-top:3px">${esc(g.brand)} · до ${g.until}</div>${g.desc ? `<div class="muted small" style="margin-top:2px">${esc(g.desc)}</div>` : ''}</div>
         <span class="badge ${g.used ? 'gray' : ''}">${g.used ? 'получен' : 'активен'}</span></div>`).join('')
       : '<div class="empty"><div>🎀</div>Подарков пока нет.<br>Они появляются при открытии сундука.</div>'}</div>`;
 
@@ -434,7 +441,7 @@
     <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Профиль</div></div>
     <div class="pad">
       <div class="card next tappable" style="margin-top:8px" onclick="A.go('edit')">
-        <div class="chest pet-box"><img src="img/pets/${cur().n}.webp" alt=""></div>
+        <div class="chest pet-box"><img src="${petSrc(cur())}" alt=""></div>
         <div><b>${esc(u.name || 'Гость клуба')}</b><p>${phoneMask(u.phone)}${u.telegram ? ' · Telegram ✓' : ''}</p></div><div class="go">›</div></div>
       <div class="card list" style="margin-top:12px">
         ${row('🎀', 'Мои подарки', "A.go('gifts')", unreadGifts() ? `<span class="badge">${unreadGifts()}</span>` : '')}
@@ -537,7 +544,7 @@
     const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
     const sheet = $('#modal .sheet'); if (!sheet) return;
     sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
-      <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="img/pets/${l.n}.webp" alt=""></div><b style="font-size:20px">${l.name}</b>
+      <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px">${l.name}</b>
       <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
       <div class="gift-box">${gift.e} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}</div>
       <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
@@ -707,13 +714,13 @@
     },
     charCard(n) {
       const l = LEVELS[n - 1];
-      modal(`<div style="text-align:center"><div class="big-e"><img src="img/pets/${l.n}.webp" alt=""></div><h3>${l.name}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
+      modal(`<div style="text-align:center"><div class="big-e"><img src="${petSrc(l)}" alt=""></div><h3>${l.name}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
         <div class="gift-box">${l.gift.e} Подарок уровня: ${l.gift.title}</div></div>`);
     },
     showGift(id) {
       const g = S.gifts.find(x => String(x.id) === String(id)); if (!g) return;
-      const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><div style="font-size:60px">${g.e}</div><h3>${esc(g.title)}</h3>
-        <p>${g.brand} · действует до ${g.until}. Покажите код кассиру.</p><div class="qr" id="gqr" style="width:170px;height:170px"></div><div class="code">${g.code}</div>
+      const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center">${g.image ? `<img src="${esc(media(g.image))}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:22px">` : `<div style="font-size:60px">${esc(g.e)}</div>`}<h3>${esc(g.title)}</h3>
+        ${g.desc ? `<p>${esc(g.desc)}</p>` : ''}<p>${esc(g.brand)} · действует до ${g.until}. Покажите код кассиру.</p><div class="qr" id="gqr" style="width:170px;height:170px"></div><div class="code">${g.code}</div>
         ${LIVE ? '<p class="small">Кассир отсканирует код — подарок отметится сам.</p>' : `<button class="btn ghost" style="margin-top:16px" onclick="A.useGift('${g.id}')">Кассир отметил — подарок получен</button>`}</div>`);
       drawQR(m.querySelector('#gqr'), g.code);
     },
@@ -730,13 +737,14 @@
       if (LIVE) (i >= 0 ? api('/me/favorites?item=' + encodeURIComponent(n), { method: 'DELETE' }) : api('/me/favorites', { method: 'POST', body: { item: n } })).catch(e => toast(e.message));
     },
     item(n) {
-      const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from] = f.i, liked = S.favs.includes(name);
+      const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from, photo, desc] = f.i, liked = S.favs.includes(name);
       const key = JSON.stringify(name).replace(/"/g, '&quot;');
-      modal(`<div style="background:${bg};border-radius:22px;height:170px;display:grid;place-items:center;font-size:96px">${e}</div>
+      modal(`<div style="background:${esc(bg)};border-radius:22px;height:${photo ? 220 : 170}px;display:grid;place-items:center;font-size:96px;overflow:hidden">${photo ? `<img src="${esc(media(photo))}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(e)}</div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:16px">
           <div><div class="muted small" style="font-weight:700">${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${f.c}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
           <div style="font-size:22px;font-weight:900;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
-        ${note ? `<p class="${note === 'нет в наличии' ? 'tag-off' : 'tag-hot'}">${note === 'хит' ? '🔥 Хит продаж' : 'Сейчас нет в наличии'}</p>` : ''}
+        ${desc ? `<p style="color:var(--ink)">${esc(desc)}</p>` : ''}
+        ${note ? `<p class="${note === 'нет в наличии' ? 'tag-off' : 'tag-hot'}">${note === 'хит' ? '🔥 Хит продаж' : note === 'нет в наличии' ? 'Сейчас нет в наличии' : esc(note)}</p>` : ''}
         <p>Кэшбэк на вашем уровне: <b style="color:var(--wd)">≈ ${fmt(price * cashbackNow() / 100)} бонусов</b>${from ? ' (за минимальный размер)' : ''}.</p>
         <button class="btn ${liked ? 'ghost' : 'main'}" style="margin-top:16px" onclick="A.fav(${key});A.close()">${liked ? 'Убрать из избранного' : '❤️ В избранное'}</button>`);
     },

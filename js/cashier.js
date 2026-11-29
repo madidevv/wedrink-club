@@ -48,7 +48,7 @@
     const c = client;
     shell(`
       <div class="card next" style="margin-top:16px">
-        <div class="chest pet-box"><img src="img/pets/${c.level.n}.webp" alt=""></div>
+        <div class="chest pet-box"><img src="${esc(Staff.pet(c.level))}" alt=""></div>
         <div class="grow"><b>${esc(c.name || 'Клиент клуба')}</b><p>${esc(c.phone)} · уровень ${c.level.n} · кэшбэк <b style="color:var(--wd)">${c.cashback}%</b></p></div>
       </div>
       <div class="card" style="margin-top:10px;text-align:center"><div class="muted small">Бонусы на балансе</div>
