@@ -30,7 +30,14 @@
   let srvCfg = null;            // настройки сервера: включены ли вход по SMS и через Telegram
   // Открыто как мини-приложение внутри Telegram (кнопка в боте): Telegram сам передаёт подписанные данные о клиенте
   const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
-  if (TG) { try { TG.ready(); TG.expand(); } catch (e) {} }
+  if (TG) {
+    if (/^#tgWebApp/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#/home');
+    try {
+      TG.ready(); TG.expand();
+      TG.setHeaderColor('#FFF6EC'); TG.setBackgroundColor('#FFF6EC');
+      if (TG.setBottomBarColor) TG.setBottomBarColor('#FFFFFF');
+    } catch (e) {}
+  }
   const refFromLink = new URLSearchParams(location.search).get('ref');
   if (refFromLink) store.set('club:ref', refFromLink.slice(0, 16));
 
@@ -845,7 +852,8 @@
     else if (S.user && S.profileDone && !S.onboarded && route !== 'rules') route = 'onboarding';
     else if (S.user && ['welcome', 'phone', 'otp', 'setup', 'onboarding'].includes(route)) route = 'home';
     if (route === 'otp' && !otpCode && !otpSent) route = 'phone';
-    const view = V[route] ? V[route](arg) : V.home();
+    if (!V[route]) route = 'home';
+    const view = V[route](arg);
     const isTab = TABS.some(t => t[0] === route);
     const app = $('#app');
     app.className = 'app' + (isTab ? ' with-nav' : '');

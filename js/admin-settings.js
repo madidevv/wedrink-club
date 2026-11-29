@@ -39,7 +39,8 @@
     const edit = fn => `<button class="chipbtn" onclick="${fn}">Изменить</button>`;
     shell(`
       <p class="muted small" style="margin:2px 4px 0">Изменения сразу действуют для всех клиентов: в приложении и при начислениях на кассе.</p>
-      ${card('Уровни и кэшбэк', `<div class="list">${S.levels.map(l => `<div class="r"><div class="grow">${l.e} ${l.n}. ${esc(l.name)}
+      ${card('Уровни и кэшбэк', `<div class="list">${S.levels.map(l => `<div class="r"><img src="img/pets/${l.n}.webp" alt="" style="width:44px;height:44px;flex:none">
+          <div class="grow">${l.n}. ${esc(l.name)}
           <div class="w">от ${fmt(l.from)} ₸ · подарок: ${l.gift.e} ${esc(l.gift.title)}</div></div><b>${l.cb}%</b></div>`).join('')}</div>`, edit('AdmSet.levels()'))}
       ${card('Бонусы', `<div class="list"><div class="r"><div class="grow">За заполненный профиль</div><b>${fmt(S.welcome_bonus)}</b></div>
           <div class="r"><div class="grow">За друга<div class="w">после его первой покупки</div></div><b>${fmt(S.referral_bonus)}</b></div></div>`, edit('AdmSet.bonuses()'))}
@@ -87,9 +88,11 @@
 
   window.AdmSet = {
     levels() {
-      modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней: под них нарисованы персонажи. Порог — сумма всех покупок клиента. Уровень не понижается.</p>
-        ${S.levels.map((l, i) => `<div class="card" style="margin-top:10px;padding:12px"><b>Уровень ${l.n}</b>
-          <div class="grid2">${'<div>' + lbl('Персонаж') + inp('lN' + i, l.name) + '</div><div>' + lbl('Эмодзи') + inp('lE' + i, l.e) + '</div>'}
+      modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней: под них нарисованы персонажи. Порог — сумма всех покупок клиента. Уровень не понижается.
+        Картинки персонажей постоянные; значок-эмодзи нужен только для текстов — сообщений в Telegram и push.</p>
+        ${S.levels.map((l, i) => `<div class="card" style="margin-top:10px;padding:12px">
+          <div style="display:flex;align-items:center;gap:10px"><img src="img/pets/${l.n}.webp" alt="" style="width:64px;height:64px"><b>Уровень ${l.n}</b></div>
+          <div class="grid2" style="grid-template-columns:1fr 110px">${'<div>' + lbl('Имя персонажа') + inp('lN' + i, l.name) + '</div><div>' + lbl('Значок в сообщениях') + inp('lE' + i, l.e) + '</div>'}
           ${'<div>' + lbl('Порог, ₸') + inp('lF' + i, l.from, 'number', i === 0 ? 'disabled' : '') + '</div><div>' + lbl('Кэшбэк, %') + inp('lC' + i, l.cb, 'number') + '</div>'}</div>
           ${lbl('Подарок в сундуке')}${inp('lG' + i, l.gift.title)}
           <div class="grid2"><div>${lbl('Где выдают')}${inp('lB' + i, l.gift.brand)}</div><div>${lbl('Эмодзи подарка')}${inp('lGE' + i, l.gift.e)}</div></div></div>`).join('')}
