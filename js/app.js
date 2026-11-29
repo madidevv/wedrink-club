@@ -57,6 +57,8 @@
     const [me, hist, events, gifts, chat, favs] = await Promise.all([
       api('/me'), api('/me/history'), api('/me/events'), api('/me/gifts'), api('/me/chat'), api('/me/favorites')]);
     const challengesLive = await api('/me/challenges').catch(() => []);
+    const notify = await api('/me/notify').catch(() => null);
+    const sub = await pushSubscription().catch(() => null);
     S.user = { phone: me.phone, name: me.name, birthday: me.birthday, gender: me.gender, telegram: me.telegram };
     S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
     S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code,
@@ -68,6 +70,8 @@
       until: isoDay(g.valid_until), code: g.code, used: g.used }));
     S.chat = chat.map(m => ({ from: m.author === 'client' ? 'me' : 'them', text: m.text, at: isoToLocal(m.at) }));
     S.favs = favs;
+    if (notify) { S.notif.tg = notify.telegram_linked && notify.telegram; S.notif.tgLinked = notify.telegram_linked; }
+    S.notif.push = !!sub && Notification.permission === 'granted';
     save();
   }
   // Не перерисовываем экран, пока клиент что-то набирает — иначе текст сотрётся
@@ -104,6 +108,33 @@
     });
   }
   const chCount = ch => ch.spend ? `${fmt(ch.p)} из ${fmt(ch.goal)} ₸` : `${ch.p} из ${ch.goal}`;
+
+  // ---------- Push-уведомления на телефон ----------
+  // В мини-приложении Telegram push не работает; на iPhone — только с экрана «Домой» (iOS 16.4+)
+  const pushSupported = () => !TG && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const pushKey = () => srvCfg && srvCfg.push_key;
+  function b64ToBytes(b64) {
+    const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(s, c => c.charCodeAt(0));
+  }
+  async function pushSubscription() {
+    if (!pushSupported()) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return reg ? reg.pushManager.getSubscription() : null;
+  }
+  async function enablePush() {
+    if (!pushSupported()) throw new Error(isIOS ? 'Сначала добавьте приложение на экран «Домой» — тогда iPhone разрешит уведомления' : 'Этот браузер не поддерживает уведомления');
+    if (!pushKey()) throw new Error('Уведомления пока не настроены на сервере');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Разрешение не выдано — включите уведомления для сайта в настройках телефона');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(pushKey()) });
+    await api('/me/push', { method: 'POST', body: sub.toJSON() });
+  }
+  async function disablePush() {
+    const sub = await pushSubscription();
+    if (sub) { await api('/me/push', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
+  }
 
   function tgWebAppRequest() {
     return api('/auth/telegram/webapp', { method: 'POST', body: { initData: TG.initData, ref: store.get('club:ref') } });
@@ -255,7 +286,7 @@
       <button id="installBtn" onclick="A.install()">Установить</button><button class="x" onclick="A.hideInstall()">✕</button></div>
     <div class="pad">
       <div class="hero">
-        <div class="char">${c.e}</div>
+        <div class="char"><img src="img/pets/${c.n}.webp" alt="${esc(c.name)}"></div>
         <div class="lvl">Уровень ${c.n} · ${c.name}</div>
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
@@ -272,6 +303,11 @@
         <div><b>Сундук уровня ${n.n}</b><p>${ready ? 'Нажмите, чтобы открыть: новый персонаж и подарок.' : `Ещё ${fmt(left)} ₸ покупок — и откроете нового персонажа, кэшбэк ${n.cb}% и подарок.`}</p></div>
         <div class="go">›</div>
       </div>` : ''}
+
+      ${LIVE && pushSupported() && pushKey() && !S.pushAsked && !S.notif.push && Notification.permission === 'default' ? `<div class="card next" style="margin-top:12px">
+        <div class="chest" style="background:#E3F5F2">🔔</div><div style="flex:1"><b>Включите уведомления</b><p>Сообщим о начислении бонусов, новом сундуке и подарках.</p>
+        <button class="btn main" style="margin-top:10px;padding:11px" onclick="A.askPush()">Включить</button></div>
+        <button class="x" style="align-self:flex-start;border:0;background:none;font-size:18px;color:var(--muted)" onclick="A.skipPush()" aria-label="Не сейчас">✕</button></div>` : ''}
 
       ${unreadGifts() ? `<div class="card next tappable" style="margin-top:12px" onclick="A.go('gifts')">
         <div class="chest" style="background:#E3F5F2">🎀</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">›</div></div>` : ''}
@@ -328,7 +364,7 @@
     <div class="pad">
       <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Новый персонаж — в сундуке следующего уровня.</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
-        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e">${l.e}</div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
+        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="img/pets/${l.n}.webp" alt=""></div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
         : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
       <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
@@ -391,7 +427,7 @@
     <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Профиль</div></div>
     <div class="pad">
       <div class="card next tappable" style="margin-top:8px" onclick="A.go('edit')">
-        <div class="chest" style="background:#E3F5F2;font-size:32px">${cur().e}</div>
+        <div class="chest pet-box"><img src="img/pets/${cur().n}.webp" alt=""></div>
         <div><b>${esc(u.name || 'Гость клуба')}</b><p>${phoneMask(u.phone)}${u.telegram ? ' · Telegram ✓' : ''}</p></div><div class="go">›</div></div>
       <div class="card list" style="margin-top:12px">
         ${row('🎀', 'Мои подарки', "A.go('gifts')", unreadGifts() ? `<span class="badge">${unreadGifts()}</span>` : '')}
@@ -453,8 +489,8 @@
   V.settings = () => `${bar('Уведомления', 'profile')}
     <div class="pad">
       <div class="card list">
-        <div class="r"><div class="ic">📱</div><div class="grow">Push-уведомления<div class="w">Бонусы, сундуки и акции на экране телефона</div></div><button class="switch ${S.notif.push ? 'on' : ''}" onclick="A.togglePush()"></button></div>
-        <div class="r"><div class="ic">✈️</div><div class="grow">Telegram<div class="w">Важные уведомления в Telegram-бот клуба</div></div><button class="switch ${S.notif.tg ? 'on' : ''}" onclick="A.toggleTg()"></button></div>
+        <div class="r"><div class="ic">📱</div><div class="grow">Push-уведомления<div class="w">${LIVE && TG ? 'Работают в приложении с экрана «Домой», а здесь — через Telegram' : 'Бонусы, сундуки и подарки на экране телефона'}</div></div><button class="switch ${S.notif.push ? 'on' : ''}" onclick="A.togglePush()"></button></div>
+        <div class="r"><div class="ic">✈️</div><div class="grow">Telegram<div class="w">${LIVE && !S.notif.tgLinked ? 'Войдите через Telegram, чтобы бот присылал сообщения' : 'Сообщения от бота клуба о бонусах и подарках'}</div></div><button class="switch ${S.notif.tg ? 'on' : ''}" onclick="A.toggleTg()"></button></div>
       </div>
       <p class="muted small" style="margin:12px 4px;line-height:1.5">На iPhone push-уведомления работают, только если приложение добавлено на экран «Домой» (iOS 16.4 и новее). История всегда сохраняется в разделе «Уведомления».</p>
     </div>`;
@@ -494,7 +530,7 @@
     const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
     const sheet = $('#modal .sheet'); if (!sheet) return;
     sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
-      <h3>Уровень ${l.n}!</h3><div class="big-e">${l.e}</div><b style="font-size:20px">${l.name}</b>
+      <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="img/pets/${l.n}.webp" alt=""></div><b style="font-size:20px">${l.name}</b>
       <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
       <div class="gift-box">${gift.e} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}</div>
       <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
@@ -664,7 +700,7 @@
     },
     charCard(n) {
       const l = LEVELS[n - 1];
-      modal(`<div style="text-align:center"><div class="big-e">${l.e}</div><h3>${l.name}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
+      modal(`<div style="text-align:center"><div class="big-e"><img src="img/pets/${l.n}.webp" alt=""></div><h3>${l.name}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
         <div class="gift-box">${l.gift.e} Подарок уровня: ${l.gift.title}</div></div>`);
     },
     showGift(id) {
@@ -732,7 +768,14 @@
       if (LIVE) { toast(S.user.telegram ? 'Telegram уже привязан' : 'Выйдите и войдите через Telegram — он привяжется к номеру'); return; }
       S.user.telegram = !S.user.telegram; S.notif.tg = S.user.telegram; save(); render(); toast(S.user.telegram ? 'Telegram привязан (демо)' : 'Telegram отвязан');
     },
-    togglePush() {
+    async togglePush() {
+      if (LIVE) {
+        try {
+          if (S.notif.push) { await disablePush(); S.notif.push = false; toast('Push-уведомления выключены'); }
+          else { await enablePush(); S.notif.push = true; S.pushAsked = true; toast('🔔 Уведомления включены'); }
+        } catch (e) { toast(e.message); }
+        save(); render(); return;
+      }
       if (S.notif.push) { S.notif.push = false; save(); render(); return; }
       if (!('Notification' in window)) { toast('Сначала добавьте приложение на экран «Домой»'); return; }
       Notification.requestPermission().then(p => {
@@ -740,7 +783,22 @@
         toast(p === 'granted' ? 'Уведомления включены' : 'Разрешение не выдано — включите в настройках телефона');
       });
     },
-    toggleTg() { S.notif.tg = !S.notif.tg; if (S.notif.tg) S.user.telegram = true; save(); render(); },
+    toggleTg() {
+      if (LIVE) {
+        if (!S.notif.tgLinked) { toast('Сначала войдите в клуб через Telegram'); return; }
+        api('/me/notify', { method: 'PUT', body: { telegram: !S.notif.tg } })
+          .then(r => { S.notif.tg = r.telegram; save(); render(); toast(r.telegram ? 'Сообщения в Telegram включены' : 'Сообщения в Telegram выключены'); })
+          .catch(e => toast(e.message));
+        return;
+      }
+      S.notif.tg = !S.notif.tg; if (S.notif.tg) S.user.telegram = true; save(); render();
+    },
+    // Карточка на главной: один раз предложить уведомления (нажатие кнопки нужно iPhone для разрешения)
+    async askPush() {
+      try { await enablePush(); S.notif.push = true; toast('🔔 Готово! Сообщим о бонусах и подарках'); } catch (e) { toast(e.message); }
+      S.pushAsked = true; save(); render();
+    },
+    skipPush() { S.pushAsked = true; save(); render(); },
     sendFb() {
       const t = $('#fb'), text = t.value.trim(); if (!text) { toast('Напишите сообщение'); return; }
       if (LIVE) { api('/me/chat', { method: 'POST', body: { text } }).then(sync).then(render).catch(e => toast(e.message)); t.value = ''; return; }

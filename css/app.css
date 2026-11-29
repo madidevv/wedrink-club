@@ -223,3 +223,10 @@ textarea.mini { resize: vertical; }
 .chipbtn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; cursor: pointer; }
 .colorbtn { width: 38px; height: 38px; border-radius: 12px; border: 3px solid transparent; cursor: pointer; }
 .colorbtn.on { border-color: var(--ink); }
+
+/* Персонажи уровней — картинки img/pets/1..5.webp */
+.hero .char img { width: 104px; height: 104px; display: block; transform: rotate(-6deg); }
+.slot .e img { width: 64px; height: 64px; display: block; }
+.big-e img { width: 170px; height: 170px; display: block; margin: 0 auto; animation: pop .5s cubic-bezier(.2,1.4,.4,1); }
+.pet-box { background: #FFF6EC !important; padding: 2px; }
+.pet-box img { width: 100%; height: 100%; object-fit: contain; display: block; }

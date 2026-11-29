@@ -161,7 +161,7 @@
 
   async function customer(phone) {
     const [c, buys] = await Promise.all([api('/admin/customers/' + phone), api('/admin/purchases?limit=50&client=' + phone)]);
-    modal(`<div class="next"><div class="chest" style="background:#E3F5F2;font-size:32px">${c.level.e}</div>
+    modal(`<div class="next"><div class="chest pet-box"><img src="img/pets/${c.level.n}.webp" alt=""></div>
         <div><b style="font-size:18px">${esc(c.name || 'Без имени')}</b><p>+7 ${c.phone}${c.telegram ? ' · Telegram ✓' : ''}</p></div></div>
       <div class="card list" style="margin-top:12px">
         <div class="r"><div class="grow">Баланс</div><b>${fmt(c.balance)} бонусов</b></div>

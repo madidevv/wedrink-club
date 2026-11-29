@@ -1,8 +1,9 @@
 // Service Worker: сохраняет приложение на телефоне, чтобы оно открывалось быстро и без интернета.
 // При изменении файлов увеличьте номер версии — у клиентов подтянется новая версия.
-const CACHE = 'club-v11';
+const CACHE = 'club-v13';
 const FILES = ['./', './index.html', './manifest.json', './css/app.css', './js/config.js', './js/vendor/qrcode.js', './js/data.js', './js/app.js', './icons/icon-192.png', './icons/icon-512.png',
-  './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/favicon-64.png'];
+  './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/favicon-64.png',
+  './img/pets/1.webp', './img/pets/2.webp', './img/pets/3.webp', './img/pets/4.webp', './img/pets/5.webp'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
@@ -28,4 +29,22 @@ self.addEventListener('fetch', event => {
       })
       .catch(() => caches.match(event.request).then(hit => hit || caches.match('./index.html')))
   );
+});
+
+// Push-уведомление с сервера клуба: показываем на экране телефона
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Клуб WeDrink × DearBox', {
+    body: data.body || '', icon: './icons/icon-192.png', badge: './icons/favicon-64.png', data: { url: data.url || './' },
+  }));
+});
+
+// Нажали на уведомление — открываем приложение клуба (или переключаемся на уже открытое)
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    return open ? open.focus() : self.clients.openWindow(event.notification.data.url || './');
+  }));
 });
