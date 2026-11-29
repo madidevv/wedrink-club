@@ -107,7 +107,7 @@
       if (!confirm(`Выдать подарок ${code}?`)) return;
       try {
         const g = await api('/admin/gifts/redeem', { method: 'POST', body: { code } });
-        modal(`<div style="text-align:center"><div style="font-size:64px">${g.emoji}</div><h3>Выдайте: ${esc(g.title)}</h3>
+        modal(`<div style="text-align:center"><div style="font-size:64px">${esc(g.emoji)}</div><h3>Выдайте: ${esc(g.title)}</h3>
           <p>${esc(g.brand)} · подарок отмечен как полученный</p>
           <button class="btn main" style="margin-top:16px" onclick="Staff.close();${client ? 'K.find2()' : 'K.home()'}">Готово</button></div>`);
       } catch (e) { toast(e.message); }
@@ -119,7 +119,7 @@
       modal(`<h3>Последние покупки</h3><div class="list" style="margin-top:8px">${rows.length ? rows.map(p => `
         <div class="r"><div class="grow"><span class="brand-dot" style="background:${p.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(p.customer.name || p.customer.phone)}
           <div class="w">${when(p.at)} · чек ${esc(p.check_no)} · ${fmt(p.total)} ₸${p.bonus_used ? ` · −${fmt(p.bonus_used)} б.` : ''} · +${fmt(p.cashback)} б.</div></div>
-          ${p.refunded ? '<span class="badge gray">возврат</span>' : `<button class="link" style="color:var(--bad)" onclick="K.refund(${p.id},'${encodeURIComponent(p.check_no)}')">Возврат</button>`}</div>`).join('')
+          ${p.refunded ? '<span class="badge gray">возврат</span>' : `<button class="link" style="color:var(--bad)" onclick="K.refund(${p.id},'${Staff.arg(p.check_no)}')">Возврат</button>`}</div>`).join('')
         : '<div class="empty">Покупок пока нет</div>'}</div>`);
     },
     async refund(id, check) {

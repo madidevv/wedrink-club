@@ -153,7 +153,7 @@
     const rows = await api('/admin/customers?q=' + encodeURIComponent(q));
     shell(`<div class="search"><span>🔍</span><input id="q" placeholder="Имя или телефон" value="${esc(q)}" onkeydown="if(event.key==='Enter')Adm.search()"></div>
       <div class="card list" style="margin-top:12px">${rows.length ? rows.map(c => `
-        <div class="r tappable" onclick="Adm.customer('${c.phone}')"><div class="grow">${esc(c.name || 'Без имени')} ${c.telegram ? '✈️' : ''}
+        <div class="r tappable" onclick="Adm.customer('${Staff.arg(c.phone)}')"><div class="grow">${esc(c.name || 'Без имени')} ${c.telegram ? '✈️' : ''}
           <div class="w">+7 ${c.phone} · уровень ${c.level} · покупок на ${fmt(c.spent)} ₸</div></div>
           <div style="text-align:right"><b>${fmt(c.balance)}</b><div class="w">бонусов</div></div></div>`).join('')
         : '<div class="empty">Клиентов не найдено</div>'}</div>`);
@@ -170,14 +170,14 @@
         <div class="r"><div class="grow">День рождения</div><b>${c.birthday ? c.birthday.split('-').reverse().join('.') : '—'}</b></div>
         <div class="r"><div class="grow">Активных подарков</div><b>${c.active_gifts}</b></div></div>
       <h2>Покупки</h2><div class="list">${buys.length ? buys.map(purchaseRow).join('') : '<div class="empty">Покупок пока нет</div>'}</div>
-      <button class="btn ghost" style="margin-top:12px" onclick="Staff.close();Adm.chat(${c.id},'${encodeURIComponent(c.name || '+7' + c.phone)}')">💬 Написать клиенту</button>
-      <button class="btn ghost" onclick="AdmSettings.bonus('${c.phone}','${encodeURIComponent(c.name || '+7' + c.phone)}')">🎁 Начислить или списать бонусы</button>`);
+      <button class="btn ghost" style="margin-top:12px" onclick="Staff.close();Adm.chat(${c.id},'${Staff.arg(c.name || '+7' + c.phone)}')">💬 Написать клиенту</button>
+      <button class="btn ghost" onclick="AdmSettings.bonus('${Staff.arg(c.phone)}','${Staff.arg(c.name || '+7' + c.phone)}')">🎁 Начислить или списать бонусы</button>`);
   }
 
   function purchaseRow(p) {
     return `<div class="r"><div class="grow"><span class="brand-dot" style="background:${p.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(p.customer.name || '+7 ' + p.customer.phone)}
       <div class="w">${when(p.at)} · ${p.brand === 'wd' ? 'WeDrink' : 'DearBox'} · чек ${esc(p.check_no)} · ${fmt(p.total)} ₸${p.bonus_used ? ` · −${fmt(p.bonus_used)} б.` : ''} · +${fmt(p.cashback)} б.</div></div>
-      ${p.refunded ? '<span class="badge gray">возврат</span>' : `<button class="link" style="color:var(--bad)" onclick="Adm.refund(${p.id},'${encodeURIComponent(p.check_no)}')">Возврат</button>`}</div>`;
+      ${p.refunded ? '<span class="badge gray">возврат</span>' : `<button class="link" style="color:var(--bad)" onclick="Adm.refund(${p.id},'${Staff.arg(p.check_no)}')">Возврат</button>`}</div>`;
   }
 
   async function purchases() {
@@ -188,7 +188,7 @@
   async function chats() {
     const rows = await api('/admin/chats');
     shell(`<div class="card list" style="margin-top:6px">${rows.length ? rows.map(c => `
-      <div class="r tappable" onclick="Adm.chat(${c.customer_id},'${encodeURIComponent(c.name || '+7' + c.phone)}')">
+      <div class="r tappable" onclick="Adm.chat(${c.customer_id},'${Staff.arg(c.name || '+7' + c.phone)}')">
         <div class="ic">${c.last_author === 'client' ? '🔵' : '✓'}</div>
         <div class="grow">${esc(c.name || '+7 ' + c.phone)}<div class="w">${c.last_author === 'owner' ? 'Вы: ' : ''}${esc(c.last.slice(0, 80))}</div></div>
         <div class="w">${when(c.at)}</div></div>`).join('')
@@ -201,7 +201,7 @@
     modal(`<h3>${esc(name)}</h3><div class="chat" style="max-height:50vh;overflow-y:auto" id="thread">${msgs.map(m =>
         `<div class="msg ${m.author === 'owner' ? 'me' : 'them'}">${esc(m.text)}<div class="t">${when(m.at)}</div></div>`).join('') || '<div class="empty">Переписки ещё нет</div>'}</div>
       <div class="composer" style="position:static"><textarea id="reply" placeholder="Ответ клиенту"></textarea>
-      <button onclick="Adm.reply(${id},'${encodeURIComponent(name)}')">➤</button></div>`);
+      <button onclick="Adm.reply(${id},'${Staff.arg(name)}')">➤</button></div>`);
     const t = $('#thread'); t.scrollTop = t.scrollHeight;
   }
 

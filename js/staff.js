@@ -24,6 +24,8 @@
       }
       return data;
     },
+    // Для аргументов в onclick: кодирует и кавычки, и скобки — данные клиента не превратятся в код
+    arg: s => encodeURIComponent(String(s == null ? '' : s)).replace(/['()*!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
     fmt: n => Math.round(n || 0).toLocaleString('ru-RU').replace(/ /g, ' '),
     esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     when(iso) {

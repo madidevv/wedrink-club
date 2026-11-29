@@ -335,7 +335,7 @@
     const q = menuQuery.trim().toLowerCase();
     const blocks = cats.filter(([c]) => menuCat === 'all' || c === menuCat).map(([c, items]) => {
       const list = items.filter(i => (!q || i[0].toLowerCase().includes(q)) && (!onlyFavs || S.favs.includes(i[0])));
-      return list.length ? `<div class="cat">${c}</div>` + list.map(itemRow).join('') : '';
+      return list.length ? `<div class="cat">${esc(c)}</div>` + list.map(itemRow).join('') : '';
     }).join('');
     return `
     <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Меню</div>
@@ -343,15 +343,15 @@
     <div class="pad">
       <div class="search"><span>🔍</span><input id="q" placeholder="Найти напиток" value="${esc(menuQuery)}" oninput="A.searchMenu(this.value)"></div>
       <div class="tabs" style="margin-top:12px"><button class="wd ${menuBrand === 'wd' ? 'on' : ''}" onclick="A.menuTab('wd')">WeDrink</button><button class="db ${menuBrand === 'db' ? 'on' : ''}" onclick="A.menuTab('db')">DearBox</button></div>
-      <div class="chips"><button class="${menuCat === 'all' ? 'on' : ''}" onclick="A.menuCat('all')">Все</button>${cats.map(([c]) => `<button class="${menuCat === c ? 'on' : ''}" onclick="A.menuCat(${JSON.stringify(c).replace(/"/g, '&quot;')})">${c}</button>`).join('')}</div>
+      <div class="chips"><button class="${menuCat === 'all' ? 'on' : ''}" onclick="A.menuCat('all')">Все</button>${cats.map(([c]) => `<button class="${menuCat === c ? 'on' : ''}" onclick="A.menuCat(${esc(JSON.stringify(c))})">${esc(c)}</button>`).join('')}</div>
       <div id="menuList">${blocks || `<div class="empty"><div>${onlyFavs ? '🤍' : '🔍'}</div>${onlyFavs ? 'В избранном пока пусто.<br>Нажмите на сердечко у напитка.' : 'Ничего не нашли. Попробуйте другое название.'}</div>`}</div>
     </div>`;
   };
   function itemRow(i) {
     const [n, note, price, e, bg, from] = i, off = note === 'нет в наличии';
     const key = JSON.stringify(n).replace(/"/g, '&quot;');
-    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${bg}">${e}</div>
-      <div><div class="n">${esc(n)}</div>${note ? `<div class="s ${off ? 'tag-off' : 'tag-hot'}">${note}</div>` : ''}<div class="p">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
+    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${esc(bg)}">${esc(e)}</div>
+      <div><div class="n">${esc(n)}</div>${note ? `<div class="s ${off ? 'tag-off' : 'tag-hot'}">${esc(note)}</div>` : ''}<div class="p">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
       <button class="fav" onclick="event.stopPropagation();A.fav(${key})">${S.favs.includes(n) ? '❤️' : '🤍'}</button></div>`;
   }
   function findItem(name) {
@@ -809,7 +809,8 @@
       }, 1800);
     },
     shareInvite() {
-      const url = location.origin + location.pathname + '?ref=' + clientCode().replace('WD', 'FR');
+      // Только код приглашения (FR…), а не код клиента (C…): по коду клиента кассир начисляет и списывает бонусы
+      const url = location.origin + location.pathname + '?ref=' + refCode();
       const text = `Присоединяйся к клубу WeDrink × DearBox — кэшбэк и подарки: ${url}`;
       if (navigator.share) navigator.share({ title: 'Клуб WeDrink × DearBox', text, url }).catch(() => {});
       else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Ссылка скопирована'), () => toast(url));
