@@ -40,7 +40,7 @@
     who = (who || '').trim();
     if (!who) return;
     if (/^GF/i.test(who)) return K.gift(who);                  // отсканировали подарок
-    try { client = await api('/admin/customers/' + encodeURIComponent(who)); showClient(); }
+    try { client = await api('/admin/customers/' + encodeURIComponent(who)); client.lookup = who; showClient(); }
     catch (e) { const err = $('#err'); if (err) err.textContent = e.message; else toast(e.message); }
   }
 
@@ -54,17 +54,20 @@
       <div class="card" style="margin-top:10px;text-align:center"><div class="muted small">Бонусы на балансе</div>
         <div style="font-size:36px;font-weight:900;margin-top:4px">${fmt(c.balance)}</div></div>
       ${c.gifts && c.gifts.length ? `<div class="card" style="margin-top:10px"><b>🎁 Активные подарки</b>${c.gifts.map(g => `
-        <div class="r" style="display:flex;align-items:center;gap:10px;margin-top:10px"><span style="font-size:26px">${g.emoji}</span>
+        <div class="r" style="display:flex;align-items:center;gap:10px;margin-top:10px"><span style="font-size:26px">${esc(g.emoji)}</span>
           <div class="grow">${esc(g.title)}<div class="muted small">${esc(g.brand)} · до ${g.valid_until.split('-').reverse().join('.')}</div></div>
-          <button class="btn ghost" style="width:auto;padding:8px 12px;font-size:14px" onclick="K.gift('${g.code}')">Выдать</button></div>`).join('')}</div>` : ''}
+          ${g.code ? `<button class="btn ghost" style="width:auto;padding:8px 12px;font-size:14px" onclick="K.gift('${Staff.arg(g.code)}')">Выдать</button>` : ''}</div>`).join('')}
+        ${c.by_qr ? '' : '<p class="muted small" style="margin-top:8px">Выдать подарок — по QR подарка из приложения клиента.</p>'}</div>` : ''}
 
       <h2>Покупка в ${brand === 'wd' ? 'WeDrink' : 'DearBox'}</h2>
       <div class="card">
         <div class="field" style="margin-top:0"><label>Номер чека</label><input class="input" id="check" placeholder="как на чеке кассы" autocomplete="off"></div>
         <div class="field"><label>Сумма чека, ₸</label><input class="input" id="total" inputmode="numeric" placeholder="0" oninput="K.preview()"></div>
-        <div class="field"><label>Списать бонусами</label>
+        ${c.by_qr ? `<div class="field"><label>Списать бонусами</label>
           <div style="display:flex;gap:8px"><input class="input" id="bonus" inputmode="numeric" value="0" oninput="K.preview()">
-          <button class="btn ghost" style="width:auto;padding:0 14px;font-size:14px" onclick="K.maxBonus()">Максимум</button></div></div>
+          <button class="btn ghost" style="width:auto;padding:0 14px;font-size:14px" onclick="K.maxBonus()">Максимум</button></div></div>`
+        : `<div class="bonus-note" style="background:#FFF6DA;margin-top:14px">Клиент найден по номеру: бонусы можно только начислить.
+          Чтобы оплатить бонусами, отсканируйте QR из приложения клиента.</div>`}
         <div class="bonus-note" id="pv" style="background:#E3F5F2">Введите сумму чека</div>
         <div class="error" id="err"></div>
         <button class="btn main" style="margin-top:8px" onclick="K.submit()">Провести</button>
@@ -73,7 +76,7 @@
       <div style="height:20px"></div>`);
   }
 
-  const num = id => Math.max(0, parseInt(($(id).value || '').replace(/\D/g, ''), 10) || 0);
+  const num = id => { const el = $(id); return el ? Math.max(0, parseInt((el.value || '').replace(/\D/g, ''), 10) || 0) : 0; };
 
   window.K = {
     home, find: () => find($('#who').value),
@@ -94,7 +97,9 @@
       if (!check) { err.textContent = 'Введите номер чека — так один чек не начислится дважды'; return; }
       if (!total) { err.textContent = 'Введите сумму чека'; return; }
       try {
-        const r = await api('/admin/purchases', { method: 'POST', body: { client: client.client_code || client.phone, brand, check_no: check, total, bonus_used: bonus } });
+        // По QR — код клиента; по телефону — тот номер, что ввёл кассир (сервер не даст списать по нему бонусы)
+        const who = client.by_qr ? client.client_code : client.lookup;
+        const r = await api('/admin/purchases', { method: 'POST', body: { client: who, brand, check_no: check, total, bonus_used: client.by_qr ? bonus : 0 } });
         modal(`<div style="text-align:center"><div style="font-size:64px">✅</div><h3>Проведено</h3>
           <p>Чек ${esc(check)} · ${fmt(total)} ₸${bonus ? ` · списано ${fmt(bonus)} бонусов` : ''}</p>
           <div class="gift-box" style="background:#E3F5F2">Начислено <b>+${fmt(r.cashback)}</b> бонусов (${r.rate}%)<br>Баланс клиента: <b>${fmt(r.balance)}</b></div>
