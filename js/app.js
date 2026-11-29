@@ -32,6 +32,8 @@
   const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
   if (TG) {
     if (/^#tgWebApp/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#/home');
+    const sp = TG.initDataUnsafe && TG.initDataUnsafe.start_param;
+    if (sp && /^FR\d{6}$/i.test(sp)) store.set('club:ref', sp.toUpperCase());
     try {
       TG.ready(); TG.expand();
       TG.setHeaderColor('#FFF6EC'); TG.setBackgroundColor('#FFF6EC');
@@ -204,6 +206,11 @@
   function bar(title, fallback) { return `<div class="bar"><button class="back" onclick="A.back('${fallback || 'home'}')" aria-label="Назад">‹</button><h1>${title}</h1></div>`; }
   function phoneMask(p) { return p ? `+7 ${p.slice(0, 3)} ••• ${p.slice(6, 8)} ${p.slice(8, 10)}` : ''; }
   function clientCode() { if (LIVE && S.live) return S.live.code; const p = (S.user && S.user.phone) || '0000000000'; return 'C' + p.slice(2, 10); }
+  // Ссылка-приглашение: через бота клуба (если он настроен на сервере), иначе — на сайт
+  function inviteLink() {
+    const bot = srvCfg && srvCfg.bot_username;
+    return LIVE && bot ? `https://t.me/${bot}?start=${refCode()}` : location.origin + location.pathname + '?ref=' + refCode();
+  }
   function refCode() { return LIVE && S.live ? S.live.ref : 'FR' + ((S.user && S.user.phone) || '000000').slice(4, 10); }
 
   // ---------- Вход ----------
@@ -259,6 +266,8 @@
       <div class="field"><label>Пол</label><div class="seg" id="sx">
         <button class="${u.gender === 'f' ? 'on' : ''}" onclick="A.pickSex('f')">Женский</button>
         <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
+      ${LIVE ? `<div class="field"><label>Код друга (если вас пригласили)</label>
+        <input class="input" id="refc" value="${esc(store.get('club:ref'))}" placeholder="FR123456" autocapitalize="characters" maxlength="8"></div>` : ''}
       <div class="bonus-note">🎁 +${WELCOME_BONUS} бонусов за заполненный профиль</div>
       <div class="error" id="err"></div>
       <div class="spacer"></div>
@@ -490,6 +499,10 @@
         <div class="muted small">Ваш код приглашения</div><div class="code" style="margin-top:6px">${refCode()}</div>
         <div class="qr" id="refqr" style="width:180px;height:180px"></div>
         <div class="muted small">Друг может отсканировать QR с вашего экрана</div></div>
+      ${LIVE && S.invite && S.invite.can_enter_code ? `<div class="card" style="margin-top:14px">
+        <b>Вас пригласил друг?</b><p class="muted small" style="margin-top:4px">Введите его код до первой покупки — друг получит бонусы.</p>
+        <div style="display:flex;gap:8px;margin-top:10px"><input class="input" id="refc2" placeholder="FR123456" maxlength="8" autocapitalize="characters" style="font-size:16px">
+        <button class="btn main" style="width:auto;padding:0 16px" onclick="A.enterRef()">Применить</button></div></div>` : ''}
       <button class="btn brand" style="margin-top:14px" onclick="A.shareInvite()">Поделиться ссылкой</button>
       <div class="card list" style="margin-top:14px"><div class="r"><div class="grow">Приглашено друзей</div><b id="invN">${(S.invite && S.invite.invited) || 0}</b></div><div class="r"><div class="grow">Получено бонусов</div><b id="invE">${(S.invite && S.invite.earned) || 0}</b></div></div>
     </div>`;
@@ -667,8 +680,12 @@
       const bd = $('#bd').value, sx = A._sex || (S.user && S.user.gender);
       if (!bd || !sx) { $('#err').textContent = 'Укажите дату рождения и пол — за это начислим бонусы'; return; }
       if (LIVE) {
+        const ref = ($('#refc') ? $('#refc').value : '').trim().toUpperCase();
         api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday: bd, gender: sx } })
-          .then(sync).then(() => go('onboarding')).catch(e => { $('#err').textContent = e.message; });
+          // Код друга: «уже приглашён по ссылке» (409) — не ошибка, просто идём дальше
+          .then(() => ref ? api('/me/referral', { method: 'POST', body: { code: ref } }).catch(e => { if (!/один раз/.test(e.message)) throw e; }) : null)
+          .then(() => { store.set('club:ref', ''); return sync(); }).then(() => go('onboarding'))
+          .catch(e => { $('#err').textContent = e.message; });
         return;
       }
       Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bd, gender: sx });
@@ -823,10 +840,18 @@
         save(); if (location.hash === '#/feedback') render();
       }, 1800);
     },
+    enterRef() {
+      const code = ($('#refc2').value || '').trim().toUpperCase();
+      if (!code) { toast('Введите код друга'); return; }
+      api('/me/referral', { method: 'POST', body: { code } })
+        .then(() => api('/me/invite')).then(r => { S.invite = r; render(); toast('🤝 Код принят! Друг получит бонусы после вашей первой покупки'); })
+        .catch(e => toast(e.message));
+    },
     shareInvite() {
-      // Только код приглашения (FR…), а не код клиента (C…): по коду клиента кассир начисляет и списывает бонусы
-      const url = location.origin + location.pathname + '?ref=' + refCode();
-      const text = `Присоединяйся к клубу WeDrink × DearBox — кэшбэк и подарки: ${url}`;
+      // Только код приглашения (FR…), а не код клиента (C…): по коду клиента кассир начисляет и списывает бонусы.
+      // Ссылка на бота: друг попадает в мини-приложение, и код не теряется при любом способе входа
+      const url = inviteLink(), site = location.origin + location.pathname + '?ref=' + refCode();
+      const text = `Присоединяйся к клубу WeDrink × DearBox — кэшбэк и подарки: ${url}` + (url !== site ? `\nИли в браузере: ${site}` : '');
       if (navigator.share) navigator.share({ title: 'Клуб WeDrink × DearBox', text, url }).catch(() => {});
       else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Ссылка скопирована'), () => toast(url));
       else toast(url);
@@ -868,9 +893,12 @@
     app.innerHTML = `<div id="view">${view}</div>` + (isTab ? `<nav class="tabbar">${TABS.map(([k, i, t]) =>
       `<button class="${k === route ? 'on' : ''}" onclick="A.go('${k}')"><span class="i">${i}</span>${t}</button>`).join('')}</nav>` : '');
     if (route === 'invite') {
-      const link = location.origin + location.pathname + '?ref=' + refCode();
-      drawQR($('#refqr'), link);
-      if (LIVE) api('/me/invite').then(r => { S.invite = r; const n = $('#invN'), e = $('#invE'); if (n) { n.textContent = r.invited; e.textContent = r.earned; } }).catch(() => {});
+      drawQR($('#refqr'), inviteLink());
+      if (LIVE) api('/me/invite').then(r => {
+        const had = S.invite && S.invite.can_enter_code; S.invite = r;
+        if (had !== r.can_enter_code && location.hash === '#/invite' && !typing()) { render(); return; }
+        const n = $('#invN'), e = $('#invE'); if (n) { n.textContent = r.invited; e.textContent = r.earned; }
+      }).catch(() => {});
     }
     if (route === 'feedback') { const c = $('#chat'); window.scrollTo(0, document.body.scrollHeight); }
     if (route === 'otp') { const f = document.querySelector('.otp input'); if (f) f.focus(); startResend(); }
