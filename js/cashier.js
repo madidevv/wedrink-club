@@ -166,7 +166,9 @@
       try {
         const r = await api('/admin/paloma/link', { method: 'POST', body: { order_id: c.id, client: client.by_qr ? client.client_code : client.lookup, bonus } });
         modal(`<div style="text-align:center"><div style="font-size:64px">✅</div><h3>Чек ${esc(r.number || r.order_id)} привязан</h3>
-          ${r.bonus ? `<div class="gift-box" style="background:#E3F5F2">Оплачено бонусами: <b>${fmt(r.bonus)}</b><br>Осталось оплатить в Paloma: <b>${fmt(r.due)} ₸</b></div>` : ''}
+          ${r.unconfirmed ? `<div class="gift-box" style="background:#FFF6DA">⚠️ Paloma не ответила, записаны ли бонусы (${fmt(r.bonus)}) в чек.
+            Откройте чек в Paloma: если оплаты бонусами там нет — примите полную сумму. Бонусы вернутся клиенту сами, когда чек закроют.</div>`
+          : r.bonus ? `<div class="gift-box" style="background:#E3F5F2">Оплачено бонусами: <b>${fmt(r.bonus)}</b><br>Осталось оплатить в Paloma: <b>${fmt(r.due)} ₸</b></div>` : ''}
           <p class="muted small" style="margin-top:10px">Закройте чек в Paloma — кэшбэк клиенту начислится сам.</p>
           <button class="btn main" style="margin-top:16px" onclick="Staff.close();K.home()">Следующий клиент</button></div>`);
       } catch (e) { const er = $('#palErr'); if (er) er.textContent = e.message; else toast(e.message); }
