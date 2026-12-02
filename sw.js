@@ -1,12 +1,12 @@
 // Service Worker: сохраняет приложение на телефоне, чтобы оно открывалось быстро и без интернета.
 // При изменении файлов увеличьте номер версии — у клиентов подтянется новая версия.
-const CACHE = 'club-v26';
+const CACHE = 'club-v27';
 const FILES = ['./', './index.html', './manifest.json', './css/app.css', './js/config.js', './js/vendor/qrcode.js', './js/data.js', './js/app.js', './icons/icon-192.png', './icons/icon-512.png',
   './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/favicon-64.png',
   './img/pets/1.webp', './img/pets/2.webp', './img/pets/3.webp', './img/pets/4.webp', './img/pets/5.webp'];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -20,8 +20,10 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   // Только файлы самого приложения: ответы сервера клуба (баланс, личные данные) не кэшируем
   if (new URL(event.request.url).origin !== self.location.origin) return;
+  // cache: 'no-cache' — всегда сверяться с сайтом (GitHub Pages разрешает браузеру держать файлы до 10 минут,
+  // и после обновления клиенты видели старый app.js). Неизменённый файл заново не скачивается (ответ 304).
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then(response => {
         const copy = response.clone();
         caches.open(CACHE).then(cache => cache.put(event.request, copy));
