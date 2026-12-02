@@ -117,7 +117,9 @@ h2 a { font-size: 14px; font-weight: 700; color: var(--wd); text-decoration: non
 .chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .cat { font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 18px 4px 8px; }
 .item { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px; margin-bottom: 10px; }
-.item .ph { width: 64px; height: 64px; border-radius: 14px; display: grid; place-items: center; font-size: 32px; flex: none; }
+.item .ph { width: 64px; height: 64px; border-radius: 14px; display: grid; place-items: center; font-size: 32px; flex: none; overflow: hidden; position: relative; }
+/* фото позиции: целиком внутри квадрата (высокое фото стакана раньше вылезало за рамку) */
+.item .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .item .n { font-weight: 700; font-size: 15px; line-height: 1.25; } .item .s { font-size: 12px; margin-top: 2px; }
 .item .p { font-weight: 800; margin-top: 4px; }
 .item .fav { margin-left: auto; border: 0; background: none; font-size: 24px; padding: 6px; flex: none; }

@@ -372,7 +372,7 @@
   function itemRow(i) {
     const [n, note, price, e, bg, from, photo] = i, off = note === 'нет в наличии';
     const key = JSON.stringify(n).replace(/"/g, '&quot;');
-    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${esc(bg)}">${photo ? `<img src="${esc(media(photo))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">` : esc(e)}</div>
+    return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${esc(bg)}">${photo ? `<img src="${esc(media(photo))}" alt="" loading="lazy">` : esc(e)}</div>
       <div><div class="n">${esc(n)}</div>${note ? `<div class="s ${off ? 'tag-off' : 'tag-hot'}">${esc(note)}</div>` : ''}<div class="p">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
       <button class="fav" onclick="event.stopPropagation();A.fav(${key})">${S.favs.includes(n) ? '❤️' : '🤍'}</button></div>`;
   }
@@ -761,7 +761,7 @@
     item(n) {
       const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from, photo, desc] = f.i, liked = S.favs.includes(name);
       const key = JSON.stringify(name).replace(/"/g, '&quot;');
-      modal(`<div style="background:${esc(bg)};border-radius:22px;height:${photo ? 220 : 170}px;display:grid;place-items:center;font-size:96px;overflow:hidden">${photo ? `<img src="${esc(media(photo))}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(e)}</div>
+      modal(`<div style="background:${esc(bg)};border-radius:22px;height:${photo ? 220 : 170}px;display:grid;place-items:center;font-size:96px;overflow:hidden">${photo ? `<img src="${esc(media(photo))}" alt="" style="width:100%;height:100%;object-fit:contain">` : esc(e)}</div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:16px">
           <div><div class="muted small" style="font-weight:700">${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${f.c}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
           <div style="font-size:22px;font-weight:900;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
