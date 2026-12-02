@@ -148,6 +148,13 @@
     },
   };
 
+  // Бонусы подарка уровня; в старых настройках поля нет — «1 000 бонусов» в названии (как на сервере, svc.gift_bonus)
+  function giftBonus(g) {
+    if (g.bonus != null) return +g.bonus || 0;
+    const m = /^\s*\+?\s*([\d\s]+)\s*бонус/i.exec(g.title || '');
+    return m ? +m[1].replace(/\D/g, '') || 0 : 0;
+  }
+
   window.AdmSet = {
     levels() {
       modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней: под них нарисованы персонажи. Порог — сумма всех покупок клиента. Уровень не понижается.
@@ -159,7 +166,9 @@
           ${lbl('Подарок в сундуке')}${inp('lG' + i, l.gift.title)}
           ${lbl('Описание подарка (необязательно)')}<textarea class="mini" id="lGD${i}" maxlength="200" rows="2">${esc(l.gift.description || '')}</textarea>
           <div class="grid2"><div>${lbl('Где выдают')}${inp('lB' + i, l.gift.brand)}</div><div>${lbl('Эмодзи подарка')}${inp('lGE' + i, l.gift.e)}</div></div>
-          <div class="grid2"><div>${lbl('Действует, дней')}${inp('lGV' + i, l.gift.valid_days || 30, 'number')}</div><div></div></div>
+          <div class="grid2"><div>${lbl('Действует, дней')}${inp('lGV' + i, l.gift.valid_days || 30, 'number')}</div>
+            <div>${lbl('Или бонусы на баланс')}${inp('lGB' + i, giftBonus(l.gift) || '', 'number', 'placeholder="0"')}</div></div>
+          <p class="muted small" style="margin:4px 0 0">Бонусы больше 0 — сразу зачисляются при открытии сундука, на кассе выдавать нечего.</p>
           ${lbl('Картинка подарка (необязательно)')}${imgField('lGI' + i, l.gift.image, '', 56)}</div>`).join('')}
         ${err()}${saveBtn('AdmSet.saveLevels()')}`);
     },
@@ -167,7 +176,7 @@
       const levels = S.levels.map((l, i) => ({ n: i + 1, name: val('lN' + i), e: val('lE' + i), from: i === 0 ? 0 : num('lF' + i), cb: num('lC' + i),
         image: val('lI' + i),
         gift: { title: val('lG' + i), brand: val('lB' + i), e: val('lGE' + i), description: val('lGD' + i),
-          image: val('lGI' + i), valid_days: num('lGV' + i) || 30 } }));
+          image: val('lGI' + i), valid_days: num('lGV' + i) || 30, bonus: num('lGB' + i) || 0 } }));
       await save({ levels });
     },
     bonuses() {
@@ -308,8 +317,18 @@
       } catch (e) { toast(e.message); }
     },
     // Песочница Paloma: открыть тестовый чек вместо кассира, потом закрыть его «как кассир»
-    sbNew() {
+    async sbNew() {
+      // открытые сейчас чеки точек обоих брендов — чтобы закрыть тот, окно которого случайно закрыли
+      const open = [];
+      for (const b of ['wd', 'db']) {
+        if (!PAL.locations.some(l => l.brand === b)) continue;
+        try { (await api('/admin/paloma/open-checks?brand=' + b)).forEach(c => open.push(c)); } catch (e) { /* точка без чеков */ }
+      }
       modal(`<h3>🧪 Тестовый чек (песочница)</h3>
+        ${open.length ? `<p class="muted small" style="margin-bottom:4px">Открытые чеки — можно закрыть «как кассир»:</p><div class="list">${open.map(c => `
+          <div class="r"><div class="grow"><b>Чек ${esc(c.number || c.id)}</b> · ${fmt(c.total)} ₸<div class="w">${esc(c.location || '')}${c.due !== c.total ? ' · к оплате ' + fmt(c.due) + ' ₸' : ''}</div></div>
+          <button class="chipbtn" onclick="AdmSet.sbClose('${Staff.arg(c.id)}')">Закрыть</button></div>`).join('')}</div>
+          <p class="muted small" style="margin:14px 0 0">Или откройте новый:</p>` : ''}
         <p class="muted small">Сервер откроет чек в песочнице Paloma — как будто кассир пробил заказ.</p>
         ${lbl('Бренд')}<select class="mini" id="sbB"><option value="wd">WeDrink</option><option value="db">DearBox</option></select>
         ${lbl('Сумма чека, ₸')}<input class="mini" id="sbA" inputmode="numeric" value="2000">

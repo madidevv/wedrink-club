@@ -559,7 +559,8 @@
     sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
       <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px">${l.name}</b>
       <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
-      <div class="gift-box">${gift.e} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}</div>
+      <div class="gift-box">${gift.bonus ? `${gift.e} +${fmt(gift.bonus)} бонусов — уже на вашем балансе`
+        : `${gift.e} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}`}</div>
       <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
   }
 
@@ -720,7 +721,7 @@
       if (LIVE) {
         const wait = new Promise(r => setTimeout(r, 900));
         Promise.all([api('/me/chest/open', { method: 'POST' }), wait]).then(([r]) => {
-          showReveal(r.level, { e: r.gift.emoji, title: r.gift.title, brand: r.gift.brand });
+          showReveal(r.level, { e: r.gift.emoji, title: r.gift.title, brand: r.gift.brand, bonus: r.bonus || 0 });
           sync().catch(() => {});
         }).catch(e => { closeModal(); toast(e.message); });
         return;
