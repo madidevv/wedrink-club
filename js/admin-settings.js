@@ -73,10 +73,13 @@
       ${yes(PAL.webhooks, 'Мгновенные уведомления (вебхук)')}
       <div class="r"><div class="grow">Последняя сверка чеков</div><b>${PAL.synced_at ? Staff.when(PAL.synced_at) : '—'}</b></div></div>
       ${PAL.last_error ? `<p class="small" style="color:var(--bad);margin-top:6px">${esc(PAL.last_error)}</p>` : ''}
+      ${!PAL.locations.length ? `<p class="small" style="color:var(--bad);margin-top:6px">Paloma не прислала ни одной точки.
+        Создайте заведение (точку) в кабинете Paloma${PAL.sandbox ? ' песочницы' : ''}, затем нажмите «Бренды точек» — список обновится.</p>` : ''}
       ${PAL.locations.some(l => !l.brand) ? '<p class="small" style="color:var(--bad);margin-top:6px">Отметьте бренд каждой точки — иначе её чеки не учитываются.</p>' : ''}
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="chipbtn" onclick="AdmSet.palBrands()">Бренды точек</button>
         <button class="chipbtn" onclick="AdmSet.palSync()">Сверить сейчас</button>
+        ${PAL.sandbox ? '<button class="chipbtn" onclick="AdmSet.sbNew()">🧪 Тестовый чек</button>' : ''}
         <button class="chipbtn" style="color:var(--bad)" onclick="AdmSet.palOff()">Отключить</button></div>`;
   }
 
@@ -281,7 +284,10 @@
         toast('Откройте вкладку Paloma и нажмите «Разрешить», затем обновите эту страницу');
       } catch (e) { toast(e.message); }
     },
-    palBrands() {
+    async palBrands() {
+      try { PAL = await api('/admin/paloma/refresh', { method: 'POST' }); view(); }    // точки — свежие из Paloma
+      catch (e) { toast(e.message); return; }
+      if (!PAL.locations.length) { toast('В Paloma пока нет точек — создайте заведение в кабинете Paloma'); return; }
       const opt = v => [['', 'не отмечено'], ['wd', 'WeDrink'], ['db', 'DearBox']]
         .map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
       modal(`<h3>Бренды точек Paloma</h3><p class="muted small">Чеки точки «не отмечено» в клуб не попадают.</p>
@@ -300,6 +306,40 @@
         toast(r.purchase ? `Новых покупок клиентов: ${r.purchase}` : 'Новых чеков клиентов нет');
         PAL = await api('/admin/paloma'); view();
       } catch (e) { toast(e.message); }
+    },
+    // Песочница Paloma: открыть тестовый чек вместо кассира, потом закрыть его «как кассир»
+    sbNew() {
+      modal(`<h3>🧪 Тестовый чек (песочница)</h3>
+        <p class="muted small">Сервер откроет чек в песочнице Paloma — как будто кассир пробил заказ.</p>
+        ${lbl('Бренд')}<select class="mini" id="sbB"><option value="wd">WeDrink</option><option value="db">DearBox</option></select>
+        ${lbl('Сумма чека, ₸')}<input class="mini" id="sbA" inputmode="numeric" value="2000">
+        ${err()}<button class="btn main" style="margin-top:16px" onclick="AdmSet.sbOpen()">Открыть чек</button>`);
+    },
+    async sbOpen() {
+      const amount = parseInt(($('#sbA').value || '').replace(/\D/g, ''), 10) || 0;
+      try {
+        const c = await api('/admin/paloma/sandbox/open', { method: 'POST', body: { brand: $('#sbB').value, amount } });
+        AdmSet.sbShow(c);
+      } catch (e) { showErr(e); }
+    },
+    sbShow(c) {
+      modal(`<h3>Чек ${esc(c.number || c.id)} открыт · ${fmt(c.total)} ₸</h3>
+        <p class="muted small">${esc(c.location || '')}</p>
+        <ol class="small" style="padding-left:18px;line-height:1.6">
+          <li>Откройте страницу кассы, найдите клиента по QR-коду.</li>
+          <li>Нажмите «🧾 Выбрать открытый чек», выберите этот чек, при желании спишите бонусы.</li>
+          <li>Вернитесь сюда и нажмите «Закрыть чек» — как будто кассир принял оплату.</li></ol>
+        ${err()}<button class="btn main" style="margin-top:12px" onclick="AdmSet.sbClose('${Staff.arg(c.id)}')">Закрыть чек</button>
+        <button class="btn ghost" onclick="Staff.close()">Позже</button>`);
+    },
+    async sbClose(id) {
+      try {
+        const r = await api('/admin/paloma/sandbox/close', { method: 'POST', body: { order_id: decodeURIComponent(id) } });
+        const T = { purchase: '✅ Покупка записана, кэшбэк начислен клиенту', no_customer: 'Чек закрыт, но он не привязан к клиенту клуба',
+          no_brand: 'Чек закрыт, но у точки не отмечен бренд' };
+        Staff.close(); toast(T[r.result] || 'Чек закрыт: ' + r.result);
+        PAL = await api('/admin/paloma'); view();
+      } catch (e) { showErr(e); }
     },
     async palOff() {
       if (!confirm('Отключить Paloma? Чеки перестанут приходить сами, пока не подключите снова.')) return;
