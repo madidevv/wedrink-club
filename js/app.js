@@ -761,7 +761,7 @@
     item(n) {
       const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from, photo, desc] = f.i, liked = S.favs.includes(name);
       const key = JSON.stringify(name).replace(/"/g, '&quot;');
-      modal(`<div style="background:${esc(bg)};border-radius:22px;height:${photo ? 220 : 170}px;display:grid;place-items:center;font-size:96px;overflow:hidden">${photo ? `<img src="${esc(media(photo))}" alt="" style="width:100%;height:100%;object-fit:contain">` : esc(e)}</div>
+      modal(`<div style="background:${esc(bg)};border-radius:22px;height:${photo ? 220 : 170}px;display:grid;place-items:center;font-size:96px;overflow:hidden;position:relative">${photo ? `<img src="${esc(media(photo))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">` : esc(e)}</div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:16px">
           <div><div class="muted small" style="font-weight:700">${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${f.c}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
           <div style="font-size:22px;font-weight:900;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
