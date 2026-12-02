@@ -67,7 +67,7 @@
         ${tile('bonuses', 'Начислено бонусов', fmt(b.issued), pct(b.issued_share) + ' от оборота')}
         ${tile('bonuses', 'Списано бонусами', tg(b.redeemed), 'фактическая стоимость')}
         ${tile('bonuses', 'Стоимость программы', pct(b.program_cost_share), 'оборота оплачено бонусами')}
-        ${tile('levels', 'Уровни', `${topLevel.share}% — ${topLevel.name}`, `${fmt(lv.chests_waiting)} сундуков ждут`)}
+        ${tile('levels', 'Уровни', `${topLevel.share}% — ${esc(topLevel.name)}`, `${fmt(lv.chests_waiting)} сундуков ждут`)}
         ${tile('brands', 'Покупают в обоих', pct(br.both_share), `WeDrink ${pct(br.only_wd_share)} · DearBox ${pct(br.only_db_share)}`)}
         ${tile('brands', 'Переток', `→DB ${fmt(br.flow_period.wd_to_db)} · →WD ${fmt(br.flow_period.db_to_wd)}`, 'впервые купили во втором бренде')}
         ${tile('gifts', 'Подарки', `${fmt(g.used)} из ${fmt(g.issued)}`, 'выдано из открытых за период')}
@@ -107,7 +107,7 @@
     levels: () => {
       const max = Math.max(...A.levels.distribution.map(d => d.customers));
       return `<h3>Уровни</h3>
-        ${A.levels.distribution.map(d => bar(`${d.level}. ${d.name} · ${d.cashback}%`, d.customers, max, 'var(--wd)', `${fmt(d.customers)} · ${d.share}%`)).join('')}
+        ${A.levels.distribution.map(d => bar(`${d.level}. ${esc(d.name)} · ${d.cashback}%`, d.customers, max, 'var(--wd)', `${fmt(d.customers)} · ${d.share}%`)).join('')}
         <div class="muted small" style="margin-top:14px">Переходы за период (открытые сундуки)</div><div class="list">
         ${A.levels.transitions.map(t => row('Уровень ' + t.step, fmt(t.count))).join('')}
         ${row('Сундуков ждут открытия', fmt(A.levels.chests_waiting), 'уровень достигнут, но сундук не открыт')}</div>`;
@@ -144,7 +144,7 @@
     favorites: () => `<h3>Популярное в избранном</h3><div class="list">
         ${A.favorites.length ? A.favorites.map((f, i) => row(`${i + 1}. ${esc(f.item)}`, fmt(f.count))).join('') : '<p>Клиенты пока ничего не добавили в избранное.</p>'}</div>`,
     challenges: () => `<h3>Челленджи</h3><div class="list">
-        ${A.challenges.items.length ? A.challenges.items.map(c => row(`${c.emoji} ${esc(c.title)}`, `${fmt(c.completed)} из ${fmt(c.participants)}`,
+        ${A.challenges.items.length ? A.challenges.items.map(c => row(`${esc(c.emoji)} ${esc(c.title)}`, `${fmt(c.completed)} из ${fmt(c.participants)}`,
           `${monthDay(c.starts_on)} — ${monthDay(c.ends_on)} · завершили ${pct(c.completion)} начавших`)).join('') : '<p>Челленджей за этот период не было. Создать — в «Настройках».</p>'}
         ${row('Бонусов выплачено за челленджи', fmt(A.challenges.bonus_paid))}</div>`,
     soon: () => `<h3>Скоро</h3><p><b>Популярность позиций и вкусов:</b> ${esc(A.receipt_items.note)}.</p>`,
@@ -169,7 +169,7 @@
         <div class="r"><div class="grow">Баланс</div><b>${fmt(c.balance)} бонусов</b></div>
         <div class="r"><div class="grow">Уровень / кэшбэк</div><b>${c.level.n} · ${c.cashback}%</b></div>
         <div class="r"><div class="grow">Покупок на сумму</div><b>${fmt(c.spent)} ₸</b></div>
-        <div class="r"><div class="grow">День рождения</div><b>${c.birthday ? c.birthday.split('-').reverse().join('.') : '—'}</b></div>
+        <div class="r tappable" onclick="Adm.birthday('${Staff.arg(c.phone)}','${Staff.arg(c.birthday || '')}')"><div class="grow">День рождения<div class="w">клиент указывает её один раз — нажмите, чтобы исправить</div></div><b>${c.birthday ? esc(c.birthday.split('-').reverse().join('.')) : '—'}</b></div>
         <div class="r"><div class="grow">Активных подарков</div><b>${c.active_gifts}</b></div></div>
       <h2>Покупки</h2><div class="list">${buys.length ? buys.map(purchaseRow).join('') : '<div class="empty">Покупок пока нет</div>'}</div>
       <button class="btn ghost" style="margin-top:12px" onclick="Staff.close();Adm.chat(${c.id},'${Staff.arg(c.name || '+7' + c.phone)}')">💬 Написать клиенту</button>
@@ -228,6 +228,22 @@
       if (!confirm(`Сделать возврат по чеку ${check}? Кэшбэк спишется, потраченные бонусы вернутся клиенту.`)) return;
       try { await api(`/admin/purchases/${id}/refund`, { method: 'POST' }); Staff.close(); toast('Возврат проведён'); Adm.open(tab); }
       catch (e) { toast(e.message); }
+    },
+    // Клиент указывает дату рождения один раз; исправить ошибку может только владелец
+    birthday(phone, current) {
+      phone = decodeURIComponent(phone); current = decodeURIComponent(current);
+      modal(`<h3>Дата рождения клиента</h3><p class="muted small">Клиент сам указывает её только один раз — иначе можно было бы
+        каждую неделю получать повышенный кэшбэк дня рождения.</p>
+        <input class="input" id="admBd" type="date" value="${esc(current)}" style="margin-top:8px">
+        <button class="btn main" style="margin-top:14px" onclick="Adm.saveBirthday('${Staff.arg(phone)}')">Сохранить</button>
+        <button class="btn ghost" onclick="Adm.customer('${Staff.arg(phone)}')">Назад</button>`);
+    },
+    async saveBirthday(phone) {
+      phone = decodeURIComponent(phone);
+      try {
+        await api('/admin/customers/' + encodeURIComponent(phone) + '/birthday', { method: 'PUT', body: { birthday: $('#admBd').value || null } });
+        toast('Дата рождения исправлена'); customer(phone).catch(e => toast(e.message));
+      } catch (e) { toast(e.message); }
     },
   };
   Adm.open(tab);

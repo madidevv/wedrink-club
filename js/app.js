@@ -308,7 +308,7 @@
     <div class="pad">
       <div class="hero">
         <div class="char"><img src="${petSrc(c)}" alt="${esc(c.name)}"></div>
-        <div class="lvl">Уровень ${c.n} · ${c.name}</div>
+        <div class="lvl">Уровень ${c.n} · ${esc(c.name)}</div>
         ${LIVE && S.live && S.live.boost ? `<div class="lvl" style="background:rgba(255,197,49,.92);color:var(--ink);margin-top:6px;max-width:calc(100% - 118px)">🚀 Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
@@ -335,8 +335,8 @@
         <div class="chest" style="background:#E3F5F2">🎀</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">›</div></div>` : ''}
 
       ${challenges().length ? `<h2>Челленджи</h2>
-      <div class="scroll">${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" style="background:${ch.bg}" onclick="A.go('challenge/${ch.id}')">
-          <div class="t">${ch.e} ${esc(ch.title)}</div><div class="d">Награда: ${esc(ch.reward)}</div>
+      <div class="scroll">${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" style="background:${esc(ch.bg)}" onclick="A.go('challenge/${ch.id}')">
+          <div class="t">${esc(ch.e)} ${esc(ch.title)}</div><div class="d">Награда: ${esc(ch.reward)}</div>
           <div class="progress"><i style="width:${Math.min(ch.p / ch.goal, 1) * 100}%"></i></div>
           <div class="m"><span>${ch.done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>`).join('')}</div>` : ''}
 
@@ -386,7 +386,7 @@
     <div class="pad">
       <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Новый персонаж — в сундуке следующего уровня.</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
-        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${l.name}</b><span>уровень ${l.n}</span></div>`
+        ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`
         : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
       <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
@@ -412,7 +412,7 @@
 
   V.events = () => `${bar('Уведомления')}
     <div class="pad"><div class="card list">${S.events.length ? S.events.slice().reverse().map(e => `
-      <div class="r"><div class="ic">${e.e}</div><div class="grow">${esc(e.text)}<div class="w">${e.at}</div></div></div>`).join('')
+      <div class="r"><div class="ic">${esc(e.e)}</div><div class="grow">${esc(e.text)}<div class="w">${e.at}</div></div></div>`).join('')
       : '<div class="empty"><div>🔔</div>Пока тихо.</div>'}</div></div>`;
 
   // ---------- Челлендж ----------
@@ -421,7 +421,7 @@
     const p = ch.p, done = ch.done;
     return `${bar('Челлендж')}
     <div class="pad">
-      <div class="hero" style="background:${ch.bg}"><div style="font-size:54px">${ch.e}</div>
+      <div class="hero" style="background:${esc(ch.bg)}"><div style="font-size:54px">${esc(ch.e)}</div>
         <div style="font-size:26px;font-weight:900;margin-top:8px">${esc(ch.title)}</div>
         <div class="progress" style="margin-top:16px;height:10px"><i style="width:${Math.min(p / ch.goal, 1) * 100}%"></i></div>
         <div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:700;font-size:14px"><span>${done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>
@@ -480,7 +480,8 @@
     <div class="pad">
       <div class="field"><label>Имя</label><input class="input" id="nm" value="${esc(u.name || '')}" placeholder="Как к вам обращаться"></div>
       <div class="field"><label>Телефон</label><input class="input" value="${A.prettyPhone(u.phone || '')}" disabled></div>
-      <div class="field"><label>Дата рождения</label><input class="input" id="bd" type="date" value="${u.birthday || ''}"></div>
+      <div class="field"><label>Дата рождения</label><input class="input" id="bd" type="date" value="${esc(u.birthday || '')}" ${u.birthday && LIVE ? 'disabled' : ''}>
+        ${u.birthday && LIVE ? '<p class="muted small" style="margin:6px 2px 0">Дата указывается один раз. Ошиблись — напишите в «Книгу жалоб и предложений», владелец исправит.</p>' : ''}</div>
       <div class="field"><label>Пол</label><div class="seg" id="sx">
         <button class="${u.gender === 'f' ? 'on' : ''}" onclick="A.pickSex('f')">Женский</button>
         <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
@@ -557,10 +558,10 @@
     const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
     const sheet = $('#modal .sheet'); if (!sheet) return;
     sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
-      <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px">${l.name}</b>
+      <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px">${esc(l.name)}</b>
       <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
-      <div class="gift-box">${gift.bonus ? `${gift.e} +${fmt(gift.bonus)} бонусов — уже на вашем балансе`
-        : `${gift.e} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}`}</div>
+      <div class="gift-box">${gift.bonus ? `${esc(gift.e)} +${fmt(gift.bonus)} бонусов — уже на вашем балансе`
+        : `${esc(gift.e)} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}`}</div>
       <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
   }
 
@@ -736,8 +737,8 @@
     },
     charCard(n) {
       const l = LEVELS[n - 1];
-      modal(`<div style="text-align:center"><div class="big-e"><img src="${petSrc(l)}" alt=""></div><h3>${l.name}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
-        <div class="gift-box">${l.gift.e} Подарок уровня: ${l.gift.title}</div></div>`);
+      modal(`<div style="text-align:center"><div class="big-e"><img src="${petSrc(l)}" alt=""></div><h3>${esc(l.name)}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
+        <div class="gift-box">${esc(l.gift.e)} Подарок уровня: ${esc(l.gift.title)}</div></div>`);
     },
     showGift(id) {
       const g = S.gifts.find(x => String(x.id) === String(id)); if (!g) return;

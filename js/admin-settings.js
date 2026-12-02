@@ -100,18 +100,18 @@
       <p class="muted small" style="margin:2px 4px 0">Изменения сразу действуют для всех клиентов: в приложении и при начислениях на кассе.</p>
       ${card('Уровни и кэшбэк', `<div class="list">${S.levels.map(l => `<div class="r"><img src="${esc(Staff.pet(l))}" alt="" style="width:44px;height:44px;flex:none;object-fit:contain">
           <div class="grow">${l.n}. ${esc(l.name)}
-          <div class="w">от ${fmt(l.from)} ₸ · подарок: ${l.gift.e} ${esc(l.gift.title)}</div></div><b>${l.cb}%</b></div>`).join('')}</div>`, edit('AdmSet.levels()'))}
+          <div class="w">от ${fmt(l.from)} ₸ · подарок: ${esc(l.gift.e)} ${esc(l.gift.title)}</div></div><b>${l.cb}%</b></div>`).join('')}</div>`, edit('AdmSet.levels()'))}
       ${card('Бонусы', `<div class="list"><div class="r"><div class="grow">За заполненный профиль</div><b>${fmt(S.welcome_bonus)}</b></div>
           <div class="r"><div class="grow">За друга<div class="w">после его первой покупки</div></div><b>${fmt(S.referral_bonus)}</b></div></div>`, edit('AdmSet.bonuses()'))}
       ${card('Неделя дня рождения', `<p class="muted small" style="margin-top:8px">${b.enabled
           ? `Кэшбэк ${b.cashback}% за ${b.days} дн. до и после дня рождения клиента (если он выше кэшбэка уровня). Начисляется автоматически.`
           : 'Выключено.'}</p>`, edit('AdmSet.birthday()'))}
       ${card('Челленджи', `<div class="list">${CH.length ? CH.map(ch => { const [st, color] = status(ch); return `<div class="r tappable" onclick="AdmSet.challenge(${ch.id})">
-          <div class="grow">${ch.emoji} ${esc(ch.title)}<div class="w">${day(ch.starts_on)} — ${day(ch.ends_on)} · выполнили ${fmt(ch.completed)} ·
+          <div class="grow">${esc(ch.emoji)} ${esc(ch.title)}<div class="w">${day(ch.starts_on)} — ${day(ch.ends_on)} · выполнили ${fmt(ch.completed)} ·
           награда: ${esc(ch.reward_label)}</div></div><b style="color:${color};font-size:13px">${st}</b></div>`; }).join('')
           : '<p class="muted small">Челленджей пока нет — клиенты не видят этот раздел.</p>'}</div>`, `<button class="chipbtn" onclick="AdmSet.challenge()">+ Новый</button>`)}
       ${card('Акции (объявления)', `<div class="list">${S.promos.length ? S.promos.map((p, i) => `<div class="r tappable" onclick="AdmSet.promo(${i})">
-          <div class="grow">${p.emoji} ${esc(p.title)}<div class="w">${esc(p.text)}</div></div><div class="go">›</div></div>`).join('')
+          <div class="grow">${esc(p.emoji)} ${esc(p.title)}<div class="w">${esc(p.text)}</div></div><div class="go">›</div></div>`).join('')
           : '<p class="muted small">Нет объявлений. Неделя дня рождения показывается клиентам автоматически.</p>'}</div>
           <p class="muted small" style="margin-top:6px">Только текст на главном экране — бонусы по нему не начисляются.</p>`, `<button class="chipbtn" onclick="AdmSet.promo(-1)">+ Новая</button>`)}
       ${card('Меню', `<p class="muted small" style="margin-top:8px">${S.menu ? 'Меню редактируется здесь.' : 'Сейчас показывается меню из приложения. После первого сохранения оно будет храниться здесь.'}</p>
@@ -123,7 +123,7 @@
   }
   const ACTIONS = { purchase: '🧾 Покупка', refund: '↩️ Возврат', gift_redeem: '🎁 Выдан подарок', chat_reply: '💬 Ответ клиенту',
     settings: '⚙️ Настройки', challenge_create: '🏆 Новый челлендж', challenge_update: '🏆 Изменён челлендж',
-    challenge_delete: '🏆 Удалён челлендж', manual_bonus: '✍️ Бонусы вручную', paloma_connect: '🔌 Paloma подключена',
+    challenge_delete: '🏆 Удалён челлендж', manual_bonus: '✍️ Бонусы вручную', birthday: '🎂 Исправлена дата рождения', paloma_connect: '🔌 Paloma подключена',
     paloma_disconnect: '🔌 Paloma отключена', paloma_locations: '🔌 Бренды точек Paloma', paloma_link: '🧾 Чек Paloma привязан' };
   function logLine(r) {
     const d = r.details || {}, who = r.role === 'owner' ? 'владелец' : r.role === 'paloma' ? 'Paloma' : 'касса';
