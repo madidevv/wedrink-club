@@ -36,8 +36,16 @@
       </div>`);
   }
 
+  // Сканер QR печатает как клавиатура. Если на мониторе включена русская раскладка,
+  // код C12345678 приходит как «С12345678», а GF123456 — как «ПА123456». Возвращаем латиницу.
+  const RU = 'йцукенгшщзхъфывапролджэячсмитьбю', EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+  function latin(s) {
+    if (!/[а-яё]/i.test(s)) return s;
+    return [...s].map(ch => { const i = RU.indexOf(ch.toLowerCase()); return i < 0 ? ch : EN[i]; }).join('').toUpperCase();
+  }
+
   async function find(who) {
-    who = (who || '').trim();
+    who = latin((who || '').trim());
     if (!who) return;
     if (/^GF/i.test(who)) return K.gift(who);                  // отсканировали подарок
     try { client = await api('/admin/customers/' + encodeURIComponent(who)); client.lookup = who; showClient(); }
@@ -107,7 +115,7 @@
       } catch (e) { err.textContent = e.message; }
     },
     async gift(code) {
-      code = (code || '').trim().toUpperCase();
+      code = latin((code || '').trim()).toUpperCase();
       if (!code) { toast('Введите или отсканируйте код подарка'); return; }
       if (!confirm(`Выдать подарок ${code}?`)) return;
       try {
