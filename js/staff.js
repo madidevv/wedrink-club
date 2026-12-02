@@ -19,7 +19,11 @@
       } catch (e) { throw new Error('Нет связи с сервером клуба'); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = new Error(typeof data.detail === 'string' ? data.detail : 'Ошибка сервера (' + res.status + ')');
+        // 422 — сервер не принял введённые данные (например, слишком большая сумма чека)
+        const msg = typeof data.detail === 'string' ? data.detail
+          : res.status === 422 ? 'Проверьте введённые данные: сумма чека — до 1 000 000 ₸, поля без лишних символов'
+          : 'Ошибка сервера (' + res.status + ')';
+        const err = new Error(msg);
         err.status = res.status; throw err;
       }
       return data;

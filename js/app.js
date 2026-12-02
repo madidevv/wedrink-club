@@ -52,7 +52,7 @@
     } catch (e) { throw new Error('Нет связи с сервером. Проверьте интернет.'); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && session) { endSession(); throw new Error('Нужно войти заново'); }
-    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Ошибка сервера');
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : res.status === 422 ? 'Проверьте введённые данные' : 'Ошибка сервера');
     return data;
   }
   function endSession() { session = ''; store.set('club:session', ''); S = fresh(); save(); go('welcome'); }
@@ -249,7 +249,7 @@
       <button class="back" style="margin-left:-10px" onclick="A.back('phone')">‹</button>
       <h1 style="margin-top:10px">Код из SMS</h1>
       <p class="lead">Отправили на ${A.prettyPhone(pendingPhone)}</p>
-      <div class="otp">${[0, 1, 2, 3].map(i => `<input inputmode="numeric" maxlength="1" data-i="${i}" oninput="A.onOtp(this)" onkeydown="A.otpKey(event,this)">`).join('')}</div>
+      <div class="otp">${[0, 1, 2, 3].map(i => `<input inputmode="numeric" ${i ? '' : 'autocomplete="one-time-code"'} maxlength="4" data-i="${i}" oninput="A.onOtp(this)" onkeydown="A.otpKey(event,this)">`).join('')}</div>
       <div class="error" id="err"></div>
       ${otpCode ? `<div class="hint">Проверочный режим: код <b>${otpCode}</b> — SMS пока не отправляются</div>` : ''}
       <div class="hint" id="resend">Отправить ещё раз через 30 с</div>
@@ -586,9 +586,13 @@
       otpCode = String(1000 + Math.floor(Math.random() * 9000)); go('otp');
     },
     onOtp(el) {
-      el.value = el.value.replace(/\D/g, '').slice(0, 1);
       const inputs = [...document.querySelectorAll('.otp input')];
-      if (el.value && +el.dataset.i < 3) inputs[+el.dataset.i + 1].focus();
+      // Вставка из буфера или автоподстановка кода из SMS: раскладываем цифры по клеткам
+      const digits = el.value.replace(/\D/g, '').slice(0, 4 - +el.dataset.i).split('');
+      el.value = digits[0] || '';
+      digits.slice(1).forEach((d, k) => { inputs[+el.dataset.i + 1 + k].value = d; });
+      const next = +el.dataset.i + Math.max(digits.length, 1);
+      if (el.value && next <= 3) inputs[next].focus();
       const code = inputs.map(i => i.value).join('');
       if (code.length === 4 && LIVE) {
         inputs.forEach(i => (i.disabled = true));
