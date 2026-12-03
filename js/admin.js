@@ -63,7 +63,7 @@
         ${tile('clients', 'Клиентов в клубе', fmt(c.total), `+${fmt(c.new)} за период`)}
         ${tile('clients', 'Активные 7 / 30 / 90 дн.', `${fmt(c.active_7)} / ${fmt(c.active_30)} / ${fmt(c.active_90)}`, 'покупали за это время')}
         ${tile('sales', 'Средний чек', tg(s.avg_check), `${fmt(s.purchases)} покупок`)}
-        ${tile('sales', 'Частота визитов', s.visits_per_active ? s.visits_per_active.toLocaleString('ru-RU') : '—', s.avg_days_between_visits ? `раз в ${s.avg_days_between_visits} дн.` : 'покупок на клиента')}
+        ${tile('sales', 'Частота визитов', s.visits_per_active ? (Math.round(s.visits_per_active * 10) / 10).toLocaleString('ru-RU') + ' покупки' : '—', s.avg_days_between_visits >= 1 ? `на клиента · приходит раз в ${Math.round(s.avg_days_between_visits)} дн.` : 'в среднем на клиента за период')}
         ${tile('bonuses', 'Начислено бонусов', fmt(b.issued), pct(b.issued_share) + ' от оборота')}
         ${tile('bonuses', 'Списано бонусами', tg(b.redeemed), 'фактическая стоимость')}
         ${tile('bonuses', 'Стоимость программы', pct(b.program_cost_share), 'оборота оплачено бонусами')}

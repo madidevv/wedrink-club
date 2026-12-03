@@ -71,7 +71,8 @@
     S.user = { phone: me.phone, name: me.name, birthday: me.birthday, gender: me.gender, telegram: me.telegram };
     S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
     S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code,
-      bday: me.birthday_cashback || 0, boost: me.boost || null, lvlcb: me.cashback_level || 0, challenges: challengesLive };
+      bday: me.birthday_cashback || 0, bdayUntil: me.birthday_until || null, boost: me.boost || null, lvlcb: me.cashback_level || 0,
+      challenges: challengesLive };
     // история — по журналу бонусов: покупки и все прочие начисления (профиль, друг, челлендж, подарок, от клуба)
     S.hist = hist.map(h => h.type === 'bonus'
       ? { bonus: true, e: h.emoji, title: h.title, at: isoToLocal(h.at), plus: Math.max(h.amount, 0), minus: Math.max(-h.amount, 0) }
@@ -205,8 +206,10 @@
   const cashbackWhy = () => {
     const L = LIVE && S.live, now = cashbackNow(), lvl = (L && L.lvlcb) || cur().cb;
     if (!L || now <= lvl) return 'ваш кэшбэк';
-    const why = L.boost && L.boost.percent >= now ? '🚀 награда челленджа' : L.bday >= now ? '🎂 неделя дня рождения' : 'повышенный';
-    return `${why} · обычный ${lvl}%`;
+    const boost = L.boost && L.boost.percent >= now;
+    const until = boost ? isoToLocal(L.boost.until).slice(0, 5) : L.bday >= now && L.bdayUntil ? isoDay(L.bdayUntil) : '';
+    const why = boost ? '🚀 за челлендж' : L.bday >= now ? '🎂 неделя дня рождения' : 'повышенный';
+    return `${until ? 'до ' + until + ' · ' : ''}${why} · обычный ${lvl}%`;
   };
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
   let toastTimer;
@@ -288,7 +291,7 @@
 
   const SLIDES = [
     { art: '🤝', t: 'Один клуб на два места', d: 'Покупайте в WeDrink и DearBox — бонусы и уровень общие.' },
-    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: от 6% до 10%. Уровень никогда не понижается, бонусы не сгорают.' },
+    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: от 6% до 10%. Уровень не сгорает со временем, бонусы не сгорают.' },
     { art: '🎁', t: 'Сундуки и персонажи', d: 'На каждом уровне — сундук: новый персонаж в коллекцию и подарок.' },
   ];
   let slide = 0;
@@ -401,7 +404,7 @@
         : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
       <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
-      <p class="muted small" style="margin:10px 4px">Уровень зависит от суммы всех покупок в WeDrink и DearBox и никогда не понижается.</p>
+      <p class="muted small" style="margin:10px 4px">Уровень зависит от суммы всех покупок в WeDrink и DearBox и не понижается со временем (только если покупку вернули).</p>
     </div>`;
 
   // ---------- История ----------
@@ -541,7 +544,7 @@
       <h3 style="margin-top:0">Клуб и бренды</h3><p>Клуб общий для WeDrink и DearBox: один аккаунт, один бонусный баланс и один уровень.</p>
       <h3>Бонусы</h3><ul><li>1 бонус = 1 тенге.</li><li>Кэшбэк начисляется на часть покупки, оплаченную деньгами.</li><li>Бонусами можно оплатить до 100% покупки.</li><li>Бонусы не сгорают и действуют в обоих брендах.</li></ul>
       <h3>Уровни</h3><ul>${LEVELS.map(l => `<li>Уровень ${l.n} — от ${fmt(l.from)} ₸ покупок: кэшбэк ${l.cb}%</li>`).join('')}</ul>
-      <p>Уровень зависит от общей суммы покупок за всё время и не понижается.</p>
+      <p>Уровень зависит от общей суммы покупок за всё время и не понижается со временем. Если покупку вернули, уровень пересчитывается по оставшимся покупкам, а невыданный подарок отменённого уровня отменяется.</p>
       <h3>Сундуки и подарки</h3><p>При переходе на новый уровень вы получаете сундук: новый персонаж, новый кэшбэк и подарок. Срок действия подарка указан в разделе «Мои подарки».</p>
       <h3>Приглашения</h3><p>За друга, который зарегистрировался по вашей ссылке и сделал первую покупку, начисляется ${REFERRAL_BONUS} бонусов.</p>
       <h3>Данные</h3><p>Мы храним номер телефона, дату рождения и пол, чтобы начислять бонусы и присылать персональные акции. Данные не передаются третьим лицам.</p>
