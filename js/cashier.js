@@ -147,7 +147,7 @@
         <button class="btn ghost" style="margin-top:12px" onclick="K.palList()">Обновить</button>`);
     },
     palPick(i) {
-      const c = palChecks[i], canBonus = client.by_qr && PAL.bonus_payments, max = Math.min(client.balance, c.due);
+      const c = palChecks[i], canBonus = client.by_qr && (c.bonus_ok ?? PAL.bonus_payments), max = Math.min(client.balance, c.due);
       modal(`<h3>Чек ${esc(c.number || c.id)} · ${fmt(c.total)} ₸</h3>
         <p class="muted small">${esc(c.lines.join(', '))}</p>
         <p>Клиент: <b>${esc(client.name || 'Клиент клуба')}</b> · кэшбэк ${client.cashback}%</p>
@@ -164,7 +164,7 @@
       const bonus = el ? Math.max(0, parseInt((el.value || '').replace(/\D/g, ''), 10) || 0) : 0;
       if (bonus && !confirm(`Списать ${fmt(bonus)} бонусов и записать оплату в чек ${c.number || c.id}?`)) return;
       try {
-        const r = await api('/admin/paloma/link', { method: 'POST', body: { order_id: c.id, client: client.by_qr ? client.client_code : client.lookup, bonus } });
+        const r = await api('/admin/paloma/link', { method: 'POST', body: { order_id: c.id, conn: c.conn || null, client: client.by_qr ? client.client_code : client.lookup, bonus } });
         modal(`<div style="text-align:center"><div style="font-size:64px">✅</div><h3>Чек ${esc(r.number || r.order_id)} привязан</h3>
           ${r.unconfirmed ? `<div class="gift-box" style="background:#FFF6DA">⚠️ Paloma не ответила, записаны ли бонусы (${fmt(r.bonus)}) в чек.
             Откройте чек в Paloma: если оплаты бонусами там нет — примите полную сумму. Бонусы вернутся клиенту сами, когда чек закроют.</div>`

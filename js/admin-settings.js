@@ -53,34 +53,43 @@
     [S, CH, PAL] = await Promise.all([api('/admin/settings'), api('/admin/challenges'), api('/admin/paloma').catch(() => null)]);
   }
 
-  // Карточка «Касса Paloma»: подключение, бренды точек, сверка
+  // Карточка «Касса Paloma»: кабинеты (у WeDrink и DearBox — свои), бренды точек, сверка
   function palomaBody() {
     if (!PAL) return '<p class="muted small" style="margin-top:8px">Сервер пока не знает про Paloma — обновите сервер (update.sh).</p>';
     if (!PAL.configured) return `<p class="muted small" style="margin-top:8px">Paloma не настроена на сервере: нужны ключи приложения Paloma в файле .env
       (PALOMA_CLIENT_ID, PALOMA_CLIENT_SECRET, PALOMA_REDIRECT_URI). Пока чеки проводятся вручную на странице кассы.</p>`;
-    if (!PAL.connected) return `<p class="muted small" style="margin-top:8px">Чеки из кассы будут приходить сами. Нажмите «Подключить», войдите в кабинет Paloma
-      как владелец и нажмите «Разрешить».${PAL.sandbox ? ' <b>Сейчас включена песочница Paloma (тест).</b>' : ''}</p>
+    const conns = PAL.connections || [];
+    const sb = PAL.sandbox ? ' <b>Сейчас включена песочница Paloma (тест).</b>' : '';
+    if (!conns.length) return `<p class="muted small" style="margin-top:8px">Чеки из кассы будут приходить сами. Нажмите «Подключить», войдите в кабинет Paloma
+      как владелец и нажмите «Разрешить». Если у WeDrink и DearBox разные кабинеты — потом подключите второй.${sb}</p>
       ${PAL.last_error ? `<p class="small" style="color:var(--bad);margin-top:6px">${esc(PAL.last_error)}</p>` : ''}
       <button class="btn main" style="margin-top:10px" onclick="AdmSet.palConnect()">Подключить Paloma</button>`;
     const B = { wd: 'WeDrink', db: 'DearBox', '': 'не отмечено' };
     const yes = (ok, t) => `<div class="r"><div class="grow">${t}</div><b style="color:${ok ? 'var(--ok)' : 'var(--muted)'}">${ok ? 'да' : 'нет'}</b></div>`;
-    return `<div class="list">
-      <div class="r"><div class="grow">Бизнес<div class="w">${PAL.sandbox ? 'песочница (тест)' : 'рабочий кабинет'}</div></div><b>${esc(PAL.account || PAL.account_id)}</b></div>
-      ${PAL.locations.map(l => `<div class="r"><div class="grow">${esc(l.name)}<div class="w">точка Paloma</div></div>
+    const one = c => `<div class="list" style="margin-top:10px">
+      <div class="r"><div class="grow"><b>${esc(c.account || c.account_id)}</b><div class="w">кабинет Paloma${PAL.sandbox ? ' · песочница' : ''}</div></div>
+        <b style="color:${c.connected ? 'var(--ok)' : 'var(--bad)'}">${c.connected ? 'подключён' : 'отключён'}</b></div>
+      ${c.locations.map(l => `<div class="r"><div class="grow">${esc(l.name)}<div class="w">точка</div></div>
         <b style="color:${l.brand ? 'var(--' + l.brand + ')' : 'var(--bad)'}">${B[l.brand || '']}</b></div>`).join('')}
-      ${yes(PAL.open_checks, 'Кассир выбирает открытый чек')}
-      ${yes(PAL.bonus_payments, 'Оплата бонусами прямо в чек')}
-      ${yes(PAL.webhooks, 'Мгновенные уведомления (вебхук)')}
-      <div class="r"><div class="grow">Последняя сверка чеков</div><b>${PAL.synced_at ? Staff.when(PAL.synced_at) : '—'}</b></div></div>
-      ${PAL.last_error ? `<p class="small" style="color:var(--bad);margin-top:6px">${esc(PAL.last_error)}</p>` : ''}
-      ${!PAL.locations.length ? `<p class="small" style="color:var(--bad);margin-top:6px">Paloma не прислала ни одной точки.
-        Создайте заведение (точку) в кабинете Paloma${PAL.sandbox ? ' песочницы' : ''}, затем нажмите «Бренды точек» — список обновится.</p>` : ''}
-      ${PAL.locations.some(l => !l.brand) ? '<p class="small" style="color:var(--bad);margin-top:6px">Отметьте бренд каждой точки — иначе её чеки не учитываются.</p>' : ''}
+      ${c.connected ? yes(c.open_checks, 'Кассир выбирает открытый чек') + yes(c.bonus_payments, 'Оплата бонусами прямо в чек')
+        + `<div class="r"><div class="grow">Последняя сверка чеков</div><b>${c.synced_at ? Staff.when(c.synced_at) : '—'}</b></div>` : ''}</div>
+      ${c.last_error ? `<p class="small" style="color:var(--bad);margin-top:6px">${esc(c.last_error)}</p>` : ''}
+      ${c.connected && !c.locations.length ? `<p class="small" style="color:var(--bad);margin-top:6px">Paloma не прислала ни одной точки.
+        Создайте заведение (точку) в этом кабинете Paloma, затем нажмите «Бренды точек» — список обновится.</p>` : ''}
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${c.connected
+        ? `<button class="chipbtn" style="color:var(--bad)" onclick="AdmSet.palOff(${c.id})">Отключить</button>`
+        : `<button class="chipbtn" onclick="AdmSet.palConnect(${c.id})">Подключить заново</button>
+           <button class="chipbtn" style="color:var(--bad)" onclick="AdmSet.palForget(${c.id})">Убрать из списка</button>`}</div>`;
+    const live = conns.filter(c => c.connected);
+    return `${conns.map(one).join('<hr style="border:0;border-top:1px solid var(--line,#eee);margin:14px 0 4px">')}
+      <div class="list" style="margin-top:12px">${yes(PAL.webhooks, 'Мгновенные уведомления (вебхук)')}</div>
+      ${live.some(c => c.locations.some(l => !l.brand)) ? '<p class="small" style="color:var(--bad);margin-top:6px">Отметьте бренд каждой точки — иначе её чеки не учитываются.</p>' : ''}
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button class="chipbtn" onclick="AdmSet.palBrands()">Бренды точек</button>
+        ${live.length ? `<button class="chipbtn" onclick="AdmSet.palBrands()">Бренды точек</button>
         <button class="chipbtn" onclick="AdmSet.palSync()">Сверить сейчас</button>
-        ${PAL.sandbox ? '<button class="chipbtn" onclick="AdmSet.sbNew()">🧪 Тестовый чек</button>' : ''}
-        <button class="chipbtn" style="color:var(--bad)" onclick="AdmSet.palOff()">Отключить</button></div>`;
+        ${PAL.sandbox ? '<button class="chipbtn" onclick="AdmSet.sbNew()">🧪 Тестовый чек</button>' : ''}` : ''}
+        <button class="chipbtn" onclick="AdmSet.palConnect()">+ Подключить ещё кабинет</button></div>
+      <p class="muted small" style="margin-top:6px">Ещё кабинет — если у бренда или новой точки свой аккаунт Paloma: его владелец нажимает «Разрешить» у себя.</p>`;
   }
 
   function status(ch) {
@@ -285,9 +294,9 @@
       const menu = AdmSet._menu.base; menu[AdmSet._menu.brand] = cats;
       await save({ menu });
     },
-    async palConnect() {
+    async palConnect(id) {
       try {
-        const r = await api('/admin/paloma/connect', { method: 'POST' });
+        const r = await api('/admin/paloma/connect', { method: 'POST', body: id ? { id } : {} });
         // Экран согласия Paloma — в новой вкладке; после «Разрешить» вернуться сюда и обновить
         window.open(r.url, '_blank', 'noopener');
         toast('Откройте вкладку Paloma и нажмите «Разрешить», затем обновите эту страницу');
@@ -296,11 +305,13 @@
     async palBrands() {
       try { PAL = await api('/admin/paloma/refresh', { method: 'POST' }); view(); }    // точки — свежие из Paloma
       catch (e) { toast(e.message); return; }
-      if (!PAL.locations.length) { toast('В Paloma пока нет точек — создайте заведение в кабинете Paloma'); return; }
+      const live = (PAL.connections || []).filter(c => c.connected);
+      if (!live.some(c => c.locations.length)) { toast('В Paloma пока нет точек — создайте заведение в кабинете Paloma'); return; }
       const opt = v => [['', 'не отмечено'], ['wd', 'WeDrink'], ['db', 'DearBox']]
         .map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
       modal(`<h3>Бренды точек Paloma</h3><p class="muted small">Чеки точки «не отмечено» в клуб не попадают.</p>
-        ${PAL.locations.map(l => `${lbl(esc(l.name))}<select class="mini" data-loc="${esc(l.id)}">${opt(l.brand || '')}</select>`).join('')}
+        ${live.map(c => (live.length > 1 ? `<p class="small" style="margin:12px 0 0"><b>${esc(c.account || c.account_id)}</b></p>` : '')
+          + c.locations.map(l => `${lbl(esc(l.name))}<select class="mini" data-loc="${esc(l.key)}">${opt(l.brand || '')}</select>`).join('')).join('')}
         ${err()}${saveBtn('AdmSet.palSave()')}`);
     },
     async palSave() {
@@ -312,7 +323,8 @@
       toast('Сверяем чеки…');
       try {
         const r = await api('/admin/paloma/sync', { method: 'POST' });
-        toast(r.purchase ? `Новых покупок клиентов: ${r.purchase}` : 'Новых чеков клиентов нет');
+        toast((r.purchase ? `Новых покупок клиентов: ${r.purchase}` : 'Новых чеков клиентов нет')
+          + (r.errors ? ' · не удалось: ' + r.errors.join('; ') : ''));
         PAL = await api('/admin/paloma'); view();
       } catch (e) { toast(e.message); }
     },
@@ -321,13 +333,13 @@
       // открытые сейчас чеки точек обоих брендов — чтобы закрыть тот, окно которого случайно закрыли
       const open = [];
       for (const b of ['wd', 'db']) {
-        if (!PAL.locations.some(l => l.brand === b)) continue;
+        if (!(PAL.locations || []).some(l => l.brand === b)) continue;
         try { (await api('/admin/paloma/open-checks?brand=' + b)).forEach(c => open.push(c)); } catch (e) { /* точка без чеков */ }
       }
       modal(`<h3>🧪 Тестовый чек (песочница)</h3>
         ${open.length ? `<p class="muted small" style="margin-bottom:4px">Открытые чеки — можно закрыть «как кассир»:</p><div class="list">${open.map(c => `
           <div class="r"><div class="grow"><b>Чек ${esc(c.number || c.id)}</b> · ${fmt(c.total)} ₸<div class="w">${esc(c.location || '')}${c.due !== c.total ? ' · к оплате ' + fmt(c.due) + ' ₸' : ''}</div></div>
-          <button class="chipbtn" onclick="AdmSet.sbClose('${Staff.arg(c.id)}')">Закрыть</button></div>`).join('')}</div>
+          <button class="chipbtn" onclick="AdmSet.sbClose('${Staff.arg(c.id)}', ${Number(c.conn) || 0})">Закрыть</button></div>`).join('')}</div>
           <p class="muted small" style="margin:14px 0 0">Или откройте новый:</p>` : ''}
         <p class="muted small">Сервер откроет чек в песочнице Paloma — как будто кассир пробил заказ.</p>
         ${lbl('Бренд')}<select class="mini" id="sbB"><option value="wd">WeDrink</option><option value="db">DearBox</option></select>
@@ -348,21 +360,26 @@
           <li>Откройте страницу кассы, найдите клиента по QR-коду.</li>
           <li>Нажмите «🧾 Выбрать открытый чек», выберите этот чек, при желании спишите бонусы.</li>
           <li>Вернитесь сюда и нажмите «Закрыть чек» — как будто кассир принял оплату.</li></ol>
-        ${err()}<button class="btn main" style="margin-top:12px" onclick="AdmSet.sbClose('${Staff.arg(c.id)}')">Закрыть чек</button>
+        ${err()}<button class="btn main" style="margin-top:12px" onclick="AdmSet.sbClose('${Staff.arg(c.id)}', ${Number(c.conn) || 0})">Закрыть чек</button>
         <button class="btn ghost" onclick="Staff.close()">Позже</button>`);
     },
-    async sbClose(id) {
+    async sbClose(id, conn) {
       try {
-        const r = await api('/admin/paloma/sandbox/close', { method: 'POST', body: { order_id: decodeURIComponent(id) } });
+        const r = await api('/admin/paloma/sandbox/close', { method: 'POST', body: { order_id: decodeURIComponent(id), conn: conn || null } });
         const T = { purchase: '✅ Покупка записана, кэшбэк начислен клиенту', no_customer: 'Чек закрыт, но он не привязан к клиенту клуба',
           no_brand: 'Чек закрыт, но у точки не отмечен бренд' };
         Staff.close(); toast(T[r.result] || 'Чек закрыт: ' + r.result);
         PAL = await api('/admin/paloma'); view();
       } catch (e) { showErr(e); }
     },
-    async palOff() {
-      if (!confirm('Отключить Paloma? Чеки перестанут приходить сами, пока не подключите снова.')) return;
-      try { PAL = await api('/admin/paloma/disconnect', { method: 'POST' }); toast('Paloma отключена'); view(); }
+    async palOff(id) {
+      if (!confirm('Отключить этот кабинет Paloma? Его чеки перестанут приходить сами, пока не подключите снова.')) return;
+      try { PAL = await api('/admin/paloma/disconnect', { method: 'POST', body: { id } }); toast('Кабинет отключён'); view(); }
+      catch (e) { toast(e.message); }
+    },
+    async palForget(id) {
+      if (!confirm('Убрать кабинет из списка? Уже начисленные бонусы и покупки останутся.')) return;
+      try { PAL = await api('/admin/paloma/disconnect', { method: 'POST', body: { id, forget: true } }); toast('Убран'); view(); }
       catch (e) { toast(e.message); }
     },
     async log() {
