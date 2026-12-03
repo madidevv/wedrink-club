@@ -202,13 +202,16 @@
   const nextLevel = () => LEVELS[S.opened];
   const chestReady = () => LIVE ? !!(S.live && S.live.chest) : levelBySpent(S.spent).n > S.opened;
   const cashbackNow = () => LIVE && S.live ? S.live.cashback : cur().cb;
+  // «за 2 дня до и 2 дня после дня рождения» — сколько дней, задаёт владелец в админке
+  const dn = n => n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'дня' : 'дней';
+  const bdayPeriod = () => BIRTHDAY.days ? `за ${BIRTHDAY.days} ${dn(BIRTHDAY.days)} до и ${BIRTHDAY.days} ${dn(BIRTHDAY.days)} после дня рождения` : 'в день рождения';
   // Почему кэшбэк выше уровня: неделя дня рождения или награда челленджа (иначе на главной «15% на уровне 1» непонятно)
   const cashbackWhy = () => {
     const L = LIVE && S.live, now = cashbackNow(), lvl = (L && L.lvlcb) || cur().cb;
     if (!L || now <= lvl) return 'ваш кэшбэк';
     const boost = L.boost && L.boost.percent >= now;
     const until = boost ? isoToLocal(L.boost.until).slice(0, 5) : L.bday >= now && L.bdayUntil ? isoDay(L.bdayUntil) : '';
-    const why = boost ? '🚀 за челлендж' : L.bday >= now ? '🎂 неделя дня рождения' : 'повышенный';
+    const why = boost ? '🚀 за челлендж' : L.bday >= now ? '🎂 в честь дня рождения' : 'повышенный';
     return `${until ? 'до ' + until + ' · ' : ''}${why} · обычный ${lvl}%`;
   };
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
@@ -356,8 +359,9 @@
 
       ${BIRTHDAY.enabled || PROMOS.length ? '<h2>Акции</h2>' : ''}
       ${BIRTHDAY.enabled ? `<div class="card next"><div class="chest" style="background:#FFE3EA">🎂</div>
-        <div><b>Неделя дня рождения${LIVE && S.live && S.live.bday ? ' — уже действует!' : ''}</b>
-        <p>Кэшбэк ${BIRTHDAY.cashback}% за ${BIRTHDAY.days} дн. до и после вашего дня рождения.${S.user && S.user.birthday ? '' : ' Укажите дату рождения в профиле.'}</p></div></div>` : ''}
+        <div><b>${BIRTHDAY.days ? 'Дни' : 'День'} рождения${LIVE && S.live && S.live.bday ? ' — уже действует!' : ''}</b>
+        <p>${LIVE && S.live && S.live.bday && S.live.bdayUntil ? `Кэшбэк ${BIRTHDAY.cashback}% до ${isoDay(S.live.bdayUntil)} включительно.`
+          : `Кэшбэк ${BIRTHDAY.cashback}% ${bdayPeriod()}.`}${S.user && S.user.birthday ? '' : ' Укажите дату рождения в профиле.'}</p></div></div>` : ''}
       ${PROMOS.map(pr => `<div class="card next" style="margin-top:10px"><div class="chest" style="background:#FFF3D6">${esc(pr.emoji)}</div>
         <div><b>${esc(pr.title)}</b><p>${esc(pr.text)}</p></div></div>`).join('')}
       <div style="height:8px"></div>
