@@ -71,9 +71,12 @@
     S.user = { phone: me.phone, name: me.name, birthday: me.birthday, gender: me.gender, telegram: me.telegram };
     S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
     S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code,
-      bday: me.birthday_cashback || 0, boost: me.boost || null, challenges: challengesLive };
-    S.hist = hist.map(h => ({ brand: h.brand, place: h.place, at: isoToLocal(h.at), sum: h.total,
-      plus: h.refunded ? 0 : h.cashback, minus: h.refunded ? 0 : h.bonus_used, refunded: h.refunded }));
+      bday: me.birthday_cashback || 0, boost: me.boost || null, lvlcb: me.cashback_level || 0, challenges: challengesLive };
+    // история — по журналу бонусов: покупки и все прочие начисления (профиль, друг, челлендж, подарок, от клуба)
+    S.hist = hist.map(h => h.type === 'bonus'
+      ? { bonus: true, e: h.emoji, title: h.title, at: isoToLocal(h.at), plus: Math.max(h.amount, 0), minus: Math.max(-h.amount, 0) }
+      : { brand: h.brand, place: h.place, at: isoToLocal(h.at), sum: h.total, refunded: h.refunded,
+        plus: h.plus ?? (h.refunded ? 0 : h.cashback), minus: h.minus ?? (h.refunded ? 0 : h.bonus_used) });
     S.events = events.slice().reverse().map(e => ({ e: e.emoji, text: e.text, at: isoToLocal(e.at) }));
     S.gifts = gifts.filter(g => !g.expired || g.used).map(g => ({ id: g.id, e: g.emoji, title: g.title, brand: g.brand,
       desc: g.description || '', image: g.image || '',
@@ -198,6 +201,13 @@
   const nextLevel = () => LEVELS[S.opened];
   const chestReady = () => LIVE ? !!(S.live && S.live.chest) : levelBySpent(S.spent).n > S.opened;
   const cashbackNow = () => LIVE && S.live ? S.live.cashback : cur().cb;
+  // Почему кэшбэк выше уровня: неделя дня рождения или награда челленджа (иначе на главной «15% на уровне 1» непонятно)
+  const cashbackWhy = () => {
+    const L = LIVE && S.live, now = cashbackNow(), lvl = (L && L.lvlcb) || cur().cb;
+    if (!L || now <= lvl) return 'ваш кэшбэк';
+    const why = L.boost && L.boost.percent >= now ? '🚀 награда челленджа' : L.bday >= now ? '🎂 неделя дня рождения' : 'повышенный';
+    return `${why} · обычный ${lvl}%`;
+  };
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
   let toastTimer;
   function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -313,7 +323,7 @@
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
         <div class="row">
-          <div class="pill"><b>${cashbackNow()}%</b><span>ваш кэшбэк</span></div>
+          <div class="pill"><b>${cashbackNow()}%</b><span>${cashbackWhy()}</span></div>
           <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до уровня ${n.n} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
         </div>
         <button class="qrbtn" onclick="A.showQR()">📲 Показать QR на кассе</button>
@@ -397,16 +407,18 @@
   let histFilter = 'all';
   V.history = () => {
     const list = S.hist.filter(h => histFilter === 'all' || h.brand === histFilter);
+    const sign = h => `<div style="text-align:right">${h.plus ? `<div class="plus">+${fmt(h.plus)}</div>` : ''}${h.minus ? `<div class="minus">−${fmt(h.minus)}</div>` : ''}</div>`;
     return `
     <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">История</div>
       <button class="icon-btn" onclick="A.go('events')">🔔</button></div>
     <div class="pad">
       <div class="chips">${[['all', 'Все'], ['wd', 'WeDrink'], ['db', 'DearBox']].map(([k, t]) => `<button class="${histFilter === k ? 'on' : ''}" onclick="A.histFilter('${k}')">${t}</button>`).join('')}</div>
-      <div class="card list" style="margin-top:12px">${list.length ? list.map(h => `
+      <div class="card list" style="margin-top:12px">${list.length ? list.map(h => h.bonus ? `
+        <div class="r"><div class="grow"><span style="margin-right:6px">${esc(h.e)}</span>${esc(h.title)}
+          <div class="w">${h.at}</div></div>${sign(h)}</div>` : `
         <div class="r"><div class="grow"><span class="brand-dot" style="background:${h.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(h.place)}
-          <div class="w">${h.at} · чек ${fmt(h.sum)} ₸${h.refunded ? ' · возврат' : ''}</div></div>
-          <div style="text-align:right">${h.plus ? `<div class="plus">+${fmt(h.plus)}</div>` : ''}${h.minus ? `<div class="minus">−${fmt(h.minus)}</div>` : ''}</div></div>`).join('')
-        : '<div class="empty"><div>🧾</div>Покупок пока нет.<br>Покажите QR на кассе — и они появятся здесь.</div>'}</div>
+          <div class="w">${h.at} · чек ${fmt(h.sum)} ₸${h.refunded ? ' · возврат' : ''}</div></div>${sign(h)}</div>`).join('')
+        : '<div class="empty"><div>🧾</div>Пока пусто.<br>Покажите QR на кассе — покупки и бонусы появятся здесь.</div>'}</div>
     </div>`;
   };
 

@@ -72,6 +72,7 @@
         ${tile('brands', 'Переток', `→DB ${fmt(br.flow_period.wd_to_db)} · →WD ${fmt(br.flow_period.db_to_wd)}`, 'впервые купили во втором бренде')}
         ${tile('gifts', 'Подарки', `${fmt(g.used)} из ${fmt(g.issued)}`, 'выдано из открытых за период')}
         ${tile('referrals', 'Рефералы', `${fmt(r.converted)} из ${fmt(r.invited)}`, `купили · конверсия ${pct(r.conversion)}`)}
+        ${A.birthdays ? tile('birthdays', 'Именинники месяца', fmt(A.birthdays.this_month), `${fmt(A.birthdays.used)} воспользовались · ${pct(A.birthdays.used_share)}`) : ''}
         ${tile('favorites', 'Избранные напитки', A.favorites[0] ? esc(A.favorites[0].item) : '—', A.favorites[0] ? `в избранном у ${fmt(A.favorites[0].count)}` : 'пока пусто')}
         ${tile('challenges', 'Челленджи', `${fmt(A.challenges.completed)} выполнили`, `${fmt(A.challenges.participants)} участвуют · +${fmt(A.challenges.bonus_paid)} бонусов`)}
         ${A.receipt_items.available ? tile('items', 'Популярные позиции', esc(A.receipt_items.items[0].name), `${fmt(A.receipt_items.items[0].qty)} шт. за период`)
@@ -136,6 +137,12 @@
         ${row('Сгорели неиспользованными', fmt(A.gifts.expired))}
         ${row('Используют за всё время', pct(A.gifts.used_share_all_time))}
         ${A.gifts.top_used.map(t => row('— ' + esc(t.title), fmt(t.count))).join('')}</div>`,
+    birthdays: () => `<h3>Дни рождения</h3><div class="list">
+        ${row('Именинников в этом месяце', fmt(A.birthdays.this_month), A.birthdays.ahead ? 'ещё впереди: ' + fmt(A.birthdays.ahead) : '')}
+        ${row('Воспользовались подарком', fmt(A.birthdays.used), pct(A.birthdays.used_share) + ' · купили в свою неделю дня рождения')}
+        ${row('Подарок сейчас', A.birthdays.enabled ? `кэшбэк ${A.birthdays.cashback}% · ±${A.birthdays.days} дн.` : 'выключен')}
+        ${row('Клиентов без даты рождения', fmt(A.birthdays.without_date))}</div>
+        <p class="muted small" style="margin-top:10px">Месяц — текущий календарный, по времени Казахстана, независимо от выбранного периода.</p>`,
     referrals: () => `<h3>Рефералы</h3><div class="list">
         ${row('Пришли по приглашению', fmt(A.referrals.invited), fmt(A.referrals.invited_period) + ' за период')}
         ${row('Сделали первую покупку', fmt(A.referrals.converted), 'конверсия ' + pct(A.referrals.conversion))}
