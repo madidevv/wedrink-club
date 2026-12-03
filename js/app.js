@@ -239,6 +239,7 @@
       </div>
       <div class="spacer"></div>
       ${!LIVE || !srvCfg || srvCfg.telegram ? '<button class="btn tg" onclick="A.tgLogin()">Войти через Telegram</button>' : ''}
+      ${LIVE && !TG && srvCfg && srvCfg.whatsapp ? '<button class="btn wa" onclick="A.waLogin()">Войти через WhatsApp</button>' : ''}
       ${!TG && (!LIVE || !srvCfg || srvCfg.sms) ? '<button class="btn ' + (LIVE ? 'ghost' : 'brand') + '" onclick="A.go(\'phone\')">Войти по номеру телефона</button>' : ''}
       <div class="legal">Продолжая, вы принимаете <a href="#/rules">правила клуба</a> и соглашаетесь на обработку персональных данных.</div>
     </div>`;
@@ -629,6 +630,36 @@
         <button class="btn tg" style="margin-top:18px" onclick="A.tgConfirm()">Подтвердить (демо)</button></div>`);
     },
     tgConfirm() { closeModal(); login({ phone: '7071234567', telegram: true }); },
+    // Вход через WhatsApp: клиент отправляет боту готовый текст, бот отвечает кодом (для этого окна) и ссылкой
+    async waLogin() {
+      let st;
+      try { st = await api('/auth/wa/start', { method: 'POST', body: { ref: store.get('club:ref') } }); }
+      catch (e) { toast(e.message); return; }
+      A._wa = st.token;
+      modal(`<div style="text-align:center"><div style="font-size:54px">💬</div><h3>Вход через WhatsApp</h3>
+        <p>1. Откройте WhatsApp и отправьте готовое сообщение «${esc(st.text)}» — менять его не нужно.</p>
+        <a class="btn wa" style="margin-top:12px;text-decoration:none" href="${esc(st.link)}" target="_blank" rel="noopener">Открыть WhatsApp</a>
+        <p style="margin-top:16px">2. Бот сразу ответит кодом — введите его здесь:</p>
+        <input class="input" id="waCode" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="••••" aria-label="Код из 4 цифр"
+          style="text-align:center;font-size:24px;letter-spacing:8px;margin-top:6px" oninput="A.waCode(this)">
+        <div class="error" id="waErr"></div>
+        <p class="small muted">Или нажмите ссылку из ответа бота — вход выполнится сам. Код действует ${st.expires_minutes} минут.</p></div>`);
+    },
+    async waCode(el) {
+      const code = el.value.replace(/\D/g, '').slice(0, 4); el.value = code;
+      if (code.length !== 4) return;
+      el.disabled = true;
+      try { const r = await api('/auth/wa/verify', { method: 'POST', body: { token: A._wa, code } }); closeModal(); await afterLogin(r.session); }
+      catch (e) { const er = $('#waErr'); if (er) er.textContent = e.message; el.disabled = false; el.value = ''; el.focus(); }
+    },
+    // Ссылка входа из ответа бота WhatsApp: #/login/<токен>
+    async linkLogin(token) {
+      if (A._linkBusy) return; A._linkBusy = true;
+      history.replaceState(null, '', location.pathname + location.search + '#/welcome');   // ссылка одноразовая — убираем из адреса
+      try { const r = await api('/auth/link', { method: 'POST', body: { token: decodeURIComponent(token) } }); await afterLogin(r.session); }
+      catch (e) { toast(e.message); }
+      finally { A._linkBusy = false; }
+    },
     // Вход через бота клуба: открываем Telegram, ждём, пока клиент поделится номером
     async tgLive() {
       let start;
@@ -895,7 +926,7 @@
 
   // ---------- Маршруты ----------
   const TABS = [['home', '🏠', 'Главная'], ['menu', '🧋', 'Меню'], ['collection', '🐣', 'Персонажи'], ['history', '🧾', 'История'], ['profile', '👤', 'Профиль']];
-  const PUBLIC = ['welcome', 'phone', 'otp', 'rules'];
+  const PUBLIC = ['welcome', 'phone', 'otp', 'rules', 'login'];
   function render() {
     let [route, arg] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
     if (!S.user && !PUBLIC.includes(route)) route = 'welcome';
@@ -903,6 +934,7 @@
     else if (S.user && S.profileDone && !S.onboarded && route !== 'rules') route = 'onboarding';
     else if (S.user && ['welcome', 'phone', 'otp', 'setup', 'onboarding'].includes(route)) route = 'home';
     if (route === 'otp' && !otpCode && !otpSent) route = 'phone';
+    if (route === 'login') { if (arg && LIVE) A.linkLogin(arg); route = S.user ? 'home' : 'welcome'; }
     if (!V[route]) route = 'home';
     const view = V[route](arg);
     const isTab = TABS.some(t => t[0] === route);

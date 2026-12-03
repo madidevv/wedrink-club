@@ -38,6 +38,7 @@ h2 a { font-size: 14px; font-weight: 700; color: var(--wd); text-decoration: non
 .btn.gold { background: var(--gold); color: var(--ink); }
 .btn.ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
 .btn.tg { background: #2AABEE; color: #fff; }
+.btn.wa { background: #25D366; color: #fff; }
 .btn:disabled { opacity: .45; }
 .btn + .btn { margin-top: 10px; }
 .link { background: none; border: 0; color: var(--wd); font-weight: 700; font-size: 15px; padding: 8px; }
