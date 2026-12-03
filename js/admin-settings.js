@@ -49,6 +49,12 @@
       <button class="chipbtn" onclick="AdmSet.upload('${hidId}')">📷 Загрузить</button>
       <button class="chipbtn" onclick="AdmSet.clearImg('${hidId}','${esc(fallback || '')}')">Убрать</button></div>`;
 
+  // Где выдают подарок: старый свободный текст → WeDrink / DearBox / оба (как settings.gift_brand на сервере)
+  function giftWhere(v) {
+    const t = String(v || '').toLowerCase().replace(/\s/g, ''), wd = /wedrink|видринк/.test(t), db = /dear|дир/.test(t);
+    return wd && !db ? 'WeDrink' : db && !wd ? 'DearBox' : 'WeDrink и DearBox';
+  }
+
   async function load() {
     [S, CH, PAL] = await Promise.all([api('/admin/settings'), api('/admin/challenges'), api('/admin/paloma').catch(() => null)]);
   }
@@ -174,7 +180,8 @@
           ${'<div>' + lbl('Порог, ₸') + inp('lF' + i, l.from, 'number', i === 0 ? 'disabled' : '') + '</div><div>' + lbl('Кэшбэк, %') + inp('lC' + i, l.cb, 'number') + '</div>'}</div>
           ${lbl('Подарок в сундуке')}${inp('lG' + i, l.gift.title)}
           ${lbl('Описание подарка (необязательно)')}<textarea class="mini" id="lGD${i}" maxlength="200" rows="2">${esc(l.gift.description || '')}</textarea>
-          <div class="grid2"><div>${lbl('Где выдают')}${inp('lB' + i, l.gift.brand)}</div><div>${lbl('Эмодзи подарка')}${inp('lGE' + i, l.gift.e)}</div></div>
+          <div class="grid2"><div>${lbl('Где выдают')}<select class="mini" id="lB${i}">${['WeDrink', 'DearBox', 'WeDrink и DearBox'].map(b =>
+            `<option ${b === giftWhere(l.gift.brand) ? 'selected' : ''}>${b}</option>`).join('')}</select></div><div>${lbl('Эмодзи подарка')}${inp('lGE' + i, l.gift.e)}</div></div>
           <div class="grid2"><div>${lbl('Действует, дней')}${inp('lGV' + i, l.gift.valid_days || 30, 'number')}</div>
             <div>${lbl('Или бонусы на баланс')}${inp('lGB' + i, giftBonus(l.gift) || '', 'number', 'placeholder="0"')}</div></div>
           <p class="muted small" style="margin:4px 0 0">Бонусы больше 0 — сразу зачисляются при открытии сундука, на кассе выдавать нечего.</p>

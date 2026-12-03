@@ -128,7 +128,7 @@
       if (!code) { toast('Введите или отсканируйте код подарка'); return; }
       if (!confirm(`Выдать подарок ${code}?`)) return;
       try {
-        const g = await api('/admin/gifts/redeem', { method: 'POST', body: { code } });
+        const g = await api('/admin/gifts/redeem', { method: 'POST', body: { code, brand } });
         modal(`<div style="text-align:center"><div style="font-size:64px">${esc(g.emoji)}</div><h3>Выдайте: ${esc(g.title)}</h3>
           <p>${esc(g.brand)} · подарок отмечен как полученный</p>
           <button class="btn main" style="margin-top:16px" onclick="Staff.close();${client ? 'K.find2()' : 'K.home()'}">Готово</button></div>`);
