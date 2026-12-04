@@ -78,6 +78,7 @@
       ${c.locations.map(l => `<div class="r"><div class="grow">${esc(l.name)}<div class="w">точка</div></div>
         <b style="color:${l.brand ? 'var(--' + l.brand + ')' : 'var(--bad)'}">${B[l.brand || '']}</b></div>`).join('')}
       ${c.connected ? yes(c.open_checks, 'Кассир выбирает открытый чек') + yes(c.bonus_payments, 'Оплата бонусами прямо в чек')
+        + (c.bonus_payments ? '' : '<div class="r"><div class="grow">Тратить бонусы<div class="w">пока Paloma не включила оплату в чек — кассир делает скидку на сумму бонусов</div></div><b style="color:var(--ok)">скидкой</b></div>')
         + `<div class="r"><div class="grow">Последняя сверка чеков</div><b>${c.synced_at ? Staff.when(c.synced_at) : '—'}</b></div>` : ''}</div>
       ${c.last_error ? `<p class="small" style="color:var(--bad);margin-top:6px">${esc(c.last_error)}</p>` : ''}
       ${c.connected && !c.locations.length ? `<p class="small" style="color:var(--bad);margin-top:6px">Paloma не прислала ни одной точки.

@@ -147,13 +147,15 @@
         <button class="btn ghost" style="margin-top:12px" onclick="K.palList()">Обновить</button>`);
     },
     palPick(i) {
-      const c = palChecks[i], canBonus = client.by_qr && (c.bonus_ok ?? PAL.bonus_payments), max = Math.min(client.balance, c.due);
+      // Бонусы тратить можно всегда: оплатой в чек, а где Paloma это пока не умеет (bonus_ok = false) — скидкой в Paloma
+      const c = palChecks[i], canBonus = client.by_qr, max = Math.min(client.balance, c.due), asDiscount = c.bonus_ok === false;
       modal(`<h3>Чек ${esc(c.number || c.id)} · ${fmt(c.total)} ₸</h3>
         <p class="muted small">${esc(c.lines.join(', '))}</p>
         <p>Клиент: <b>${esc(client.name || 'Клиент клуба')}</b> · кэшбэк ${client.cashback}%</p>
         ${canBonus && max > 0 ? `<div class="field"><label>Оплатить бонусами (на балансе ${fmt(client.balance)}, к оплате ${fmt(c.due)} ₸)</label>
           <div style="display:flex;gap:8px"><input class="input" id="palB" inputmode="numeric" value="0">
-          <button class="btn ghost" style="width:auto;padding:0 14px;font-size:14px" onclick="$('#palB').value=${max}">Максимум</button></div></div>`
+          <button class="btn ghost" style="width:auto;padding:0 14px;font-size:14px" onclick="$('#palB').value=${max}">Максимум</button></div>
+          ${asDiscount ? '<p class="muted small" style="margin-top:6px">После привязки сделайте в Paloma скидку на эту сумму — клуб подскажет.</p>' : ''}</div>`
         : (client.by_qr ? '' : '<div class="bonus-note" style="background:#FFF6DA">Клиент найден по номеру: бонусы можно только начислить.</div>')}
         <div class="error" id="palErr"></div>
         <button class="btn main" style="margin-top:12px" onclick="K.palLink(${i})">Привязать чек к клиенту</button>
@@ -162,12 +164,19 @@
     async palLink(i) {
       const c = palChecks[i], el = $('#palB');
       const bonus = el ? Math.max(0, parseInt((el.value || '').replace(/\D/g, ''), 10) || 0) : 0;
-      if (bonus && !confirm(`Списать ${fmt(bonus)} бонусов и записать оплату в чек ${c.number || c.id}?`)) return;
+      if (bonus && !confirm(c.bonus_ok === false
+        ? `Списать ${fmt(bonus)} бонусов? Затем сделайте в Paloma скидку ${fmt(bonus)} ₸ на чек ${c.number || c.id}.`
+        : `Списать ${fmt(bonus)} бонусов и записать оплату в чек ${c.number || c.id}?`)) return;
       try {
         const r = await api('/admin/paloma/link', { method: 'POST', body: { order_id: c.id, conn: c.conn || null, client: client.by_qr ? client.client_code : client.lookup, bonus } });
         modal(`<div style="text-align:center"><div style="font-size:64px">✅</div><h3>Чек ${esc(r.number || r.order_id)} привязан</h3>
           ${r.unconfirmed ? `<div class="gift-box" style="background:#FFF6DA">⚠️ Paloma не ответила, записаны ли бонусы (${fmt(r.bonus)}) в чек.
             Откройте чек в Paloma: если оплаты бонусами там нет — примите полную сумму. Бонусы вернутся клиенту сами, когда чек закроют.</div>`
+          : r.discount ? `<div class="gift-box" style="background:#FFF6DA;text-align:left">
+              <div style="font-size:15px">Сделайте в Paloma <b>скидку ${fmt(r.discount)} ₸</b> на чек ${esc(r.number || r.order_id)}</div>
+              <div style="font-size:30px;font-weight:800;margin:6px 0">−${fmt(r.discount)} ₸</div>
+              Затем примите оплату: <b>${fmt(r.due)} ₸</b><br>
+              <span class="muted small">Бонусы уже списаны. Если скидку не сделать — клуб вернёт их клиенту, когда чек закроют.</span></div>`
           : r.bonus ? `<div class="gift-box" style="background:#E3F5F2">Оплачено бонусами: <b>${fmt(r.bonus)}</b><br>Осталось оплатить в Paloma: <b>${fmt(r.due)} ₸</b></div>` : ''}
           <p class="muted small" style="margin-top:10px">Закройте чек в Paloma — кэшбэк клиенту начислится сам.</p>
           <button class="btn main" style="margin-top:16px" onclick="Staff.close();K.home()">Следующий клиент</button></div>`);
