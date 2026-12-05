@@ -13,31 +13,42 @@
   api('/admin/paloma').then(r => { PAL = r; if (client) showClient(); }).catch(() => {});
   const palOn = () => PAL && PAL.connected && PAL.open_checks;
 
-  function shell(body) {
+  // Нижнее меню как в приложении клиента: касса (клиент и чек), подарки, последние покупки
+  const TABS = [['home', 'scan', 'Касса'], ['gifts', 'gift', 'Подарки'], ['recent', 'history.png', 'Покупки']];
+  let view = 'home';
+  function shell(body, title) {
+    app.className = 'app with-nav';
     app.innerHTML = `
-      <div class="bar"><h1 style="padding-left:6px">🧾 Касса клуба</h1>
-        <button class="icon-btn" onclick="K.recent()" title="Последние покупки">🕘</button>
-        <button class="icon-btn" onclick="Staff.logout()" title="Выйти">⎋</button></div>
+      <div class="bar"><h1 style="padding-left:8px">${title || 'Касса клуба'}</h1>
+        <button class="icon-btn" onclick="Staff.logout()" title="Выйти" aria-label="Выйти">${Staff.ic('logout')}</button></div>
       <div class="pad">
         <div class="tabs"><button class="wd ${brand === 'wd' ? 'on' : ''}" onclick="K.brand('wd')">WeDrink</button>
           <button class="db ${brand === 'db' ? 'on' : ''}" onclick="K.brand('db')">DearBox</button></div>
         ${body}
-      </div>`;
+        <div style="height:16px"></div>
+      </div>
+      ${Staff.tabbar(TABS, view, 'K.tab')}`;
   }
 
   function home() {
-    client = null;
+    client = null; view = 'home';
     shell(`
-      <button class="btn brand" style="margin-top:16px;padding:22px;font-size:18px" onclick="K.scan()">📷 Сканировать QR клиента</button>
+      <button class="btn brand" style="margin-top:16px;min-height:64px;font-size:18px" onclick="K.scan()">${Staff.ic('camera')}Сканировать QR клиента</button>
       <div class="field"><label>или код клиента / номер телефона</label>
         <div style="display:flex;gap:8px"><input class="input" id="who" placeholder="C12345678 или 701 234 56 78" onkeydown="if(event.key==='Enter')K.find()">
         <button class="btn main" style="width:auto;padding:0 18px" onclick="K.find()">Найти</button></div></div>
-      <div class="error" id="err"></div>
+      <div class="error" id="err"></div>`);
+  }
+
+  function gifts() {
+    client = null; view = 'gifts';
+    shell(`
       <div class="card" style="margin-top:16px">
-        <b>Подарок клиента</b><p class="muted small" style="margin-top:4px">Клиент открывает «Мои подарки» и показывает QR подарка — сканируйте его той же кнопкой.</p>
-        <div style="display:flex;gap:8px;margin-top:10px"><input class="input" id="giftCode" placeholder="GF123456" style="font-size:16px">
+        <b>Подарок клиента</b><p class="muted small" style="margin-top:4px">Клиент открывает «Мои подарки» и показывает QR подарка.</p>
+        <button class="btn brand" style="margin-top:12px" onclick="K.scan()">${Staff.ic('camera')}Сканировать QR подарка</button>
+        <div style="display:flex;gap:8px;margin-top:12px"><input class="input" id="giftCode" placeholder="GF123456" style="font-size:16px">
         <button class="btn ghost" style="width:auto;padding:0 16px" onclick="K.gift($('#giftCode').value)">Выдать</button></div>
-      </div>`);
+      </div>`, 'Подарки');
   }
 
   // Сканер QR печатает как клавиатура. Если на мониторе включена русская раскладка,
@@ -57,6 +68,7 @@
   }
 
   function showClient() {
+    view = 'home';
     const c = client;
     shell(`
       <div class="card next" style="margin-top:16px">
@@ -103,7 +115,8 @@
 
   window.K = {
     home, find: () => find($('#who').value),
-    brand(b) { brand = b; store.set('club:brand', b); client ? showClient() : home(); },
+    tab(t) { Staff.close(); if (t === 'recent') K.recent(); else if (t === 'gifts') gifts(); else home(); },
+    brand(b) { brand = b; store.set('club:brand', b); client ? showClient() : view === 'gifts' ? gifts() : view === 'recent' ? K.recent() : home(); },
     scan() { Staff.scan(text => find(text)); },
     preview() {
       const total = num('#total'), bonus = num('#bonus'), pv = $('#pv');
@@ -141,10 +154,11 @@
         const g = await api('/admin/gifts/redeem', { method: 'POST', body: { code, brand } });
         modal(`<div style="text-align:center"><div style="font-size:64px">${esc(g.emoji)}</div><h3>Выдайте: ${esc(g.title)}</h3>
           <p>${esc(g.brand)} · подарок отмечен как полученный</p>
-          <button class="btn main" style="margin-top:16px" onclick="Staff.close();${client ? 'K.find2()' : 'K.home()'}">Готово</button></div>`);
+          <button class="btn main" style="margin-top:16px" onclick="Staff.close();K.after()">Готово</button></div>`);
       } catch (e) { toast(e.message); }
     },
     find2() { find(client.client_code); },
+    after() { client ? K.find2() : K.tab(view); },
     // Paloma: открытые чеки точки этого бренда → кассир выбирает чек клиента
     async palList() {
       try { palChecks = await api('/admin/paloma/open-checks?brand=' + brand); }
@@ -194,13 +208,16 @@
       } catch (e) { const er = $('#palErr'); if (er) er.textContent = e.message; else toast(e.message); }
     },
     async recent() {
+      client = null; view = 'recent';
+      shell('<div class="empty">Загружаем…</div>', 'Последние покупки');
       let rows;
-      try { rows = await api('/admin/purchases?limit=30'); } catch (e) { toast(e.message); return; }
-      modal(`<h3>Последние покупки</h3><div class="list" style="margin-top:8px">${rows.length ? rows.map(p => `
-        <div class="r"><div class="grow"><span class="brand-dot" style="background:${p.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(p.customer.name || p.customer.phone)}
+      try { rows = await api('/admin/purchases?limit=30'); } catch (e) { shell(`<div class="empty">${esc(e.message)}</div>`, 'Последние покупки'); return; }
+      if (view !== 'recent') return;
+      shell(`<div class="card list" style="margin-top:16px">${rows.length ? rows.map(p => `
+        <div class="r"><div class="grow"><span class="brand-dot ${p.brand === 'wd' ? 'wd' : 'db'}"></span>${esc(p.customer.name || p.customer.phone)}
           <div class="w">${when(p.at)} · чек ${esc(p.check_no)} · ${fmt(p.total)} ₸${p.bonus_used ? ` · −${fmt(p.bonus_used)} б.` : ''} · +${fmt(p.cashback)} б.</div></div>
           ${p.refunded ? '<span class="badge gray">возврат</span>' : `<button class="link" style="color:var(--bad)" onclick="K.refund(${p.id},'${Staff.arg(p.check_no)}')">Возврат</button>`}</div>`).join('')
-        : '<div class="empty">Покупок пока нет</div>'}</div>`);
+        : '<div class="empty">Покупок пока нет</div>'}</div>`, 'Последние покупки');
     },
     async refund(id, check) {
       check = decodeURIComponent(check);

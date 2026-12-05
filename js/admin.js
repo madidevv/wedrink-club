@@ -8,19 +8,19 @@
 
   if (!Staff.key() || store.get('club:staffrole') !== 'owner') { app.innerHTML = Staff.loginView('Админка клуба', 'owner'); return; }
 
-  const TABS = [['stats', '📊', 'Сводка'], ['customers', '👥', 'Клиенты'], ['chats', '💬', 'Сообщения'], ['purchases', '🧾', 'Покупки'], ['settings', '⚙️', 'Настройки']];
+  const TABS = [['stats', 'chart', 'Сводка'], ['customers', 'profile.png', 'Клиенты'], ['chats', 'chat', 'Сообщения'], ['purchases', 'history.png', 'Покупки'], ['settings', 'settings', 'Настройки']];
 
   function shell(body) {
     app.className = 'app with-nav';
     app.innerHTML = `
-      <div class="bar"><h1 style="padding-left:6px">${TABS.find(t => t[0] === tab)[2]}</h1>
-        <button class="icon-btn" onclick="Adm.open('${tab}')" title="Обновить">↻</button>
-        <button class="icon-btn" onclick="Staff.logout()" title="Выйти">⎋</button></div>
+      <div class="bar"><h1 style="padding-left:8px">${TABS.find(t => t[0] === tab)[2]}</h1>
+        <button class="icon-btn" onclick="Adm.open('${tab}')" title="Обновить" aria-label="Обновить">${Staff.ic('refresh')}</button>
+        <button class="icon-btn" onclick="Staff.logout()" title="Выйти" aria-label="Выйти">${Staff.ic('logout')}</button></div>
       <div class="pad" id="body">${body}</div>
-      <nav class="tabbar">${TABS.map(([k, i, t]) => `<button class="${k === tab ? 'on' : ''}" onclick="Adm.open('${k}')"><span class="i">${i}</span>${t}</button>`).join('')}</nav>`;
+      ${Staff.tabbar(TABS, tab, 'Adm.open')}`;
   }
-  const loading = () => shell('<div class="empty"><div>⏳</div>Загружаем…</div>');
-  const fail = e => shell(`<div class="empty"><div>⚠️</div>${esc(e.message)}</div>`);
+  const loading = () => shell('<div class="empty">Загружаем…</div>');
+  const fail = e => shell(`<div class="empty">${esc(e.message)}</div>`);
 
   // ---------- Сводка: аналитика владельца (ТЗ 15.2) ----------
   let period = +store.get('club:adminperiod') || 30;
