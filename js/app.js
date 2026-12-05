@@ -1017,13 +1017,14 @@
       else toast(url);
     },
     contacts() {
-      // Обе точки рядом: ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж (Уральск)
-      modal(`<h3>Контакты</h3><p>Оба заведения рядом — ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж, Уральск</p>
+      // Обе точки рядом: ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж (Кокшетау); один телефон на оба заведения
+      modal(`<h3>Контакты</h3><p>Оба заведения рядом — ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж, Кокшетау</p>
         <div class="list" style="margin-top:8px">
-        <div class="r"><div class="ic">${dot('wd')}</div><div class="grow"><b>WeDrink</b><div class="w">Bubble tea, мороженое</div></div><a class="link" href="tel:+77272569999">Позвонить</a></div>
-        <div class="r"><div class="ic">${dot('db')}</div><div class="grow"><b>DearBox</b><div class="w">Тайский чай, кофе</div></div><a class="link" href="tel:+77058044443">Позвонить</a></div>
+        <div class="r"><div class="ic">${dot('wd')}</div><div class="grow"><b>WeDrink</b><div class="w">Bubble tea, мороженое</div></div><a class="link" href="https://www.instagram.com/wedrink.rio.kokshe" target="_blank" rel="noopener">Instagram</a></div>
+        <div class="r"><div class="ic">${dot('db')}</div><div class="grow"><b>DearBox</b><div class="w">Тайский чай, кофе</div></div><a class="link" href="https://www.instagram.com/dearbox_kokshetau" target="_blank" rel="noopener">Instagram</a></div>
+        <div class="r"><div class="ic">${ic('phone')}</div><div class="grow"><b>+7 701 525 40 36</b><div class="w">Телефон WeDrink и DearBox</div></div><a class="link" href="tel:+77015254036">Позвонить</a></div>
       </div>
-      <a class="btn ghost" style="margin-top:12px;text-decoration:none" href="https://2gis.kz/uralsk/search/${encodeURIComponent('ТРЦ Рио Сакена Жунусова 7/1')}" target="_blank" rel="noopener">Открыть на карте 2ГИС</a>`);
+      <a class="btn ghost" style="margin-top:12px;text-decoration:none" href="https://2gis.kz/kokshetau/search/${encodeURIComponent('ТРЦ Рио Сакена Жунусова 7/1')}" target="_blank" rel="noopener">Открыть на карте 2ГИС</a>`);
     },
     install() {
       if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(c => { deferredPrompt = null; if (c.outcome === 'accepted') A.hideInstall(); }); }
