@@ -18,9 +18,9 @@
   let PROMOS = [], BIRTHDAY = { enabled: true, cashback: 15, days: 7 };
   let MAX_BONUS = 50;          // бонусами можно оплатить не больше этой доли чека, % (настройка владельца)
   const CHALLENGES = [
-    { id: 'visits3', e: '🔥', title: '3 визита за неделю', reward: '+300 бонусов', cond: 'Сделайте 3 покупки в любом из брендов за 7 дней.', goal: 3, until: '01.12', bg: 'linear-gradient(135deg,#12A89D,#0B7F77)' },
-    { id: 'both', e: '🤝', title: 'Два бренда', reward: 'Топпинг в подарок', cond: 'Купите хотя бы по одному напитку в WeDrink и в DearBox.', goal: 2, until: '15.12', bg: 'linear-gradient(135deg,#12A89D,#1E3FB4)' },
-    { id: 'super', e: '🍹', title: 'Хит недели', reward: 'Кэшбэк ×2 на покупку', cond: 'Попробуйте «Суперфруктовый чай» в WeDrink.', goal: 1, until: '01.12', bg: 'linear-gradient(135deg,#F2A23A,#E8870E)' },
+    { id: 'visits3', e: '🔥', title: '3 визита за неделю', reward: '+300 бонусов', cond: 'Сделайте 3 покупки в любом из брендов за 7 дней.', goal: 3, until: '01.12', bg: '#12A89D' },
+    { id: 'both', e: '🤝', title: 'Два бренда', reward: 'Топпинг в подарок', cond: 'Купите хотя бы по одному напитку в WeDrink и в DearBox.', goal: 2, until: '15.12', bg: '#1E3FB4' },
+    { id: 'super', e: '🍹', title: 'Хит недели', reward: 'Кэшбэк ×2 на покупку', cond: 'Попробуйте «Суперфруктовый чай» в WeDrink.', goal: 1, until: '01.12', bg: '#E8870E' },
   ];
 
   // ---------- Сервер ----------
@@ -40,7 +40,7 @@
     if (sp && /^src_[\w-]{1,40}$/i.test(sp)) store.set('club:src', sp.slice(4));
     try {
       TG.ready(); TG.expand();
-      TG.setHeaderColor('#FFF6EC'); TG.setBackgroundColor('#FFF6EC');
+      TG.setHeaderColor('#F7F4EE'); TG.setBackgroundColor('#F7F4EE');
       if (TG.setBottomBarColor) TG.setBottomBarColor('#FFFFFF');
     } catch (e) {}
   }
@@ -130,7 +130,7 @@
         : `Сделайте ${ch.goal} покупок${BRAND_IN[ch.brand]} до ${until}.`;
       return { id: 's' + ch.id, e: ch.emoji, title: ch.title, cond: ch.description || auto, goal: ch.goal, until,
         reward: ch.reward_label || (ch.reward_bonus ? `+${fmt(ch.reward_bonus)} бонусов` : ch.reward_text), spend: ch.kind === 'spend',
-        bg: ch.color || 'linear-gradient(135deg,#12A89D,#0B7F77)', p: ch.progress, done: ch.done };
+        bg: ch.color || '#12A89D', p: ch.progress, done: ch.done };
     });
   }
   const chCount = ch => ch.spend ? `${fmt(ch.p)} из ${fmt(ch.goal)} ₸` : `${ch.p} из ${ch.goal}`;
@@ -168,8 +168,8 @@
   const LEVEL_COLORS = ['#B8733A', '#8E99A8', '#D9A11C', '#3E95AD', '#7446D6'];   // Bronze, Silver, Gold, Platinum, Legend
   const lvlColor = l => LEVEL_COLORS[((l ? l.n : 1) - 1) % LEVEL_COLORS.length];
   const petSrc = l => l && l.image ? media(l.image) : 'img/levels/' + (l ? l.n : 1) + '.webp';
-  // Карта на главной — в цвет уровня
-  const heroBg = l => `linear-gradient(135deg, ${lvlColor(l)}, ${lvlColor(l)}CC 55%, #1E2A44)`;
+  // Карта на главной — в цвет уровня: сплошной, CSS затемняет его, чтобы белый текст читался (.hero, --lvl)
+  const heroBg = l => `--lvl:${lvlColor(l)}`;
 
   function tgWebAppRequest() {
     return api('/auth/telegram/webapp', { method: 'POST', body: authBody({ initData: TG.initData }) });
@@ -249,7 +249,7 @@
       <div style="display:flex;gap:8px"><select class="input" id="bdD" style="flex:1" ${locked ? 'disabled' : ''}>${opts(31, d, 'День')}</select>
       <select class="input" id="bdM" style="flex:2" ${locked ? 'disabled' : ''}>${opts(12, m, 'Месяц')}</select></div>
       <p class="muted small" style="margin:6px 2px 0">${locked ? 'Дата указывается один раз. Ошиблись — напишите в «Книгу жалоб и предложений», владелец исправит.'
-        : BIRTHDAY.enabled ? `🎁 Укажите дату рождения и получите ${BIRTHDAY.cashback}% бонусами в неделю дня рождения.` : ''}</p></div>`;
+        : BIRTHDAY.enabled ? `Укажите дату рождения и получите ${BIRTHDAY.cashback}% бонусами в неделю дня рождения.` : ''}</p></div>`;
   }
   // '2000-ММ-ДД', '' (не указан) или null (выбрали только день или только месяц, либо 31 апреля)
   function bdayValue() {
@@ -258,6 +258,34 @@
     if (!d || !m || d > new Date(2000, m, 0).getDate()) return null;
     return `2000-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   }
+  // Иконки интерфейса — контуры lucide (lucide.dev, ISC), встроены, чтобы не тянуть библиотеку
+  const ICONS = {
+    bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+    cake: '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/>',
+    target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    mobile: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+    coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+    reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    promo: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  };
+  const ic = (name, cls) => `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  // Фирменная точка: бирюзовая — WeDrink, синяя — DearBox, золотая — сам клуб
+  const dot = b => `<span class="brand-dot ${b === 'wd' ? 'wd' : b === 'db' ? 'db' : 'club'}"></span>`;
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
   const fullDate = d => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '';
   const pokupok = n => n % 10 === 1 && n % 100 !== 11 ? 'покупка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'покупки' : 'покупок';
@@ -269,12 +297,13 @@
     return `${esc(cur().name)} до ${fullDate(L.levelUntil)} · ${tail}`;
   }
   const welcomeLeft = () => LIVE ? ((S.live && S.live.welcomeLeft) || 0) : 0;
-  const giftLine = g => g.surprise ? '🎁 Подарок-сюрприз в DearBox — узнаете, когда откроете сундук' : `${esc(g.e)} ${esc(g.title)}${g.brand ? ' · ' + esc(g.brand) : ''}`;
+  const giftLine = g => g.surprise ? 'Подарок-сюрприз в DearBox — узнаете, когда откроете сундук' : `${esc(g.title)}${g.brand ? ' · ' + esc(g.brand) : ''}`;
   let toastTimer;
   function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
-  function go(path) { location.hash = '#/' + path; }
+  // Тот же адрес не вызывает hashchange (мини-приложение Telegram открывается сразу на #/home) — рисуем сами
+  function go(path) { if (location.hash === '#/' + path) render(); else location.hash = '#/' + path; }
   function back(fallback) { if (history.length > 1) history.back(); else go(fallback || 'home'); }
-  function bar(title, fallback) { return `<div class="bar"><button class="back" onclick="A.back('${fallback || 'home'}')" aria-label="Назад">‹</button><h1>${title}</h1></div>`; }
+  function bar(title, fallback) { return `<div class="bar"><button class="back" onclick="A.back('${fallback || 'home'}')" aria-label="Назад">${ic('left')}</button><h1>${title}</h1></div>`; }
   function phoneMask(p) { return p ? `+7 ${p.slice(0, 3)} ••• ${p.slice(6, 8)} ${p.slice(8, 10)}` : ''; }
   function clientCode() { if (LIVE && S.live) return S.live.code; const p = (S.user && S.user.phone) || '0000000000'; return 'C' + p.slice(2, 10); }
   // Ссылка-приглашение: через бота клуба (если он настроен на сервере), иначе — на сайт
@@ -292,23 +321,23 @@
     <div class="auth">
       <img class="logo" src="icons/icon-512.png" alt="Bubble Club">
       <h1>Bubble Club</h1>
-      <p class="lead"><span style="color:var(--wd);font-weight:800">WeDrink</span> и <span style="color:var(--db);font-weight:800">DearBox</span>: один клуб — два любимых места. Копите бонусы в обоих и тратьте где удобно.</p>
+      <p class="lead">Клуб WeDrink и DearBox: один на два места. Копите бонусы в обоих и тратьте где удобно.</p>
       <div class="perks">
-        <div class="perk"><span>💰</span>Кэшбэк от ${LEVELS[0].cb}% до ${LEVELS[LEVELS.length - 1].cb}% бонусами</div>
-        ${WELCOME_MODE === 'register' && WELCOME_BONUS ? `<div class="perk"><span>🎁</span>${fmt(WELCOME_BONUS)} бонусов на первый напиток в DearBox</div>` : ''}
-        <div class="perk"><span>🎁</span>Сундук с подарком на каждом уровне</div>
-        <div class="perk"><span>🤝</span>Один баланс для WeDrink и DearBox</div>
+        <div class="perk">${ic('coins')}Кэшбэк от ${LEVELS[0].cb}% до ${LEVELS[LEVELS.length - 1].cb}% бонусами</div>
+        ${WELCOME_MODE === 'register' && WELCOME_BONUS ? `<div class="perk">${ic('gift')}${fmt(WELCOME_BONUS)} бонусов на первый напиток в DearBox</div>` : ''}
+        <div class="perk">${ic('gift')}Сундук с подарком на каждом уровне</div>
+        <div class="perk"><span class="pair">${dot('wd')}${dot('db')}</span>Один баланс для WeDrink и DearBox</div>
       </div>
       <div class="spacer"></div>
       ${!LIVE || !srvCfg || srvCfg.telegram ? '<button class="btn tg" onclick="A.tgLogin()">Войти через Telegram</button>' : ''}
       ${LIVE && !TG && srvCfg && srvCfg.whatsapp ? '<button class="btn wa" onclick="A.waLogin()">Войти через WhatsApp</button>' : ''}
-      ${!TG && (!LIVE || !srvCfg || srvCfg.sms) ? '<button class="btn ' + (LIVE ? 'ghost' : 'brand') + '" onclick="A.go(\'phone\')">Войти по номеру телефона</button>' : ''}
+      ${!TG && (!LIVE || !srvCfg || srvCfg.sms) ? '<button class="btn ghost" onclick="A.go(\'phone\')">Войти по номеру телефона</button>' : ''}
       <div class="legal">Продолжая, вы принимаете <a href="#/rules">правила клуба</a> и соглашаетесь на обработку персональных данных.</div>
     </div>`;
 
   V.phone = () => `
     <div class="auth">
-      <button class="back" style="margin-left:-10px" onclick="A.back('welcome')">‹</button>
+      <button class="back" style="margin-left:-10px" onclick="A.back('welcome')" aria-label="Назад">${ic('left')}</button>
       <h1 style="margin-top:10px">Ваш номер телефона</h1>
       <p class="lead">Отправим SMS с кодом. Номер — ваш ключ к бонусам.</p>
       <div class="field"><input class="input" id="ph" inputmode="tel" autocomplete="tel" placeholder="+7 (7__) ___-__-__" value="${pendingPhone ? A.prettyPhone(pendingPhone) : '+7 '}" oninput="A.onPhone(this)"></div>
@@ -319,7 +348,7 @@
 
   V.otp = () => `
     <div class="auth">
-      <button class="back" style="margin-left:-10px" onclick="A.back('phone')">‹</button>
+      <button class="back" style="margin-left:-10px" onclick="A.back('phone')" aria-label="Назад">${ic('left')}</button>
       <h1 style="margin-top:10px">Код из SMS</h1>
       <p class="lead">Отправили на ${A.prettyPhone(pendingPhone)}</p>
       <div class="otp">${[0, 1, 2, 3].map(i => `<input inputmode="numeric" ${i ? '' : 'autocomplete="one-time-code"'} maxlength="4" data-i="${i}" oninput="A.onOtp(this)" onkeydown="A.otpKey(event,this)">`).join('')}</div>
@@ -341,7 +370,7 @@
         <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
       ${LIVE ? `<div class="field"><label>Код друга (если вас пригласили)</label>
         <input class="input" id="refc" value="${esc(store.get('club:ref'))}" placeholder="FR123456" autocapitalize="characters" maxlength="8"></div>` : ''}
-      ${WELCOME_MODE === 'profile' && WELCOME_BONUS ? `<div class="bonus-note">🎁 +${WELCOME_BONUS} бонусов за заполненный профиль</div>` : ''}
+      ${WELCOME_MODE === 'profile' && WELCOME_BONUS ? `<div class="bonus-note">${ic('gift')}+${WELCOME_BONUS} бонусов за заполненный профиль</div>` : ''}
       <div class="error" id="err"></div>
       <div class="spacer"></div>
       <button class="btn main" onclick="A.saveSetup()">Продолжить</button>
@@ -349,9 +378,11 @@
   };
 
   const SLIDES = [
-    { art: '🤝', t: 'Один клуб на два места', d: 'Покупайте в WeDrink и DearBox — бонусы и уровень общие.' },
-    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: Bronze, Silver, Gold, Platinum и Legend. Уровень зависит от покупок за последние 12 месяцев.' },
-    { art: '🎁', t: 'Сундук на каждом уровне', d: 'Новый уровень — сундук с подарком в DearBox. На Platinum и Legend — подарок-сюрприз.' },
+    // Картинки знакомства: логотип клуба, лесенка уровней, значки уровней
+    { art: () => '<img class="art-logo" src="icons/icon-512.png" alt="">', t: 'Один клуб на два места', d: 'Покупайте в WeDrink и DearBox — бонусы и уровень общие.' },
+    { art: () => `<div class="ladder">${LEVELS.map((l, i) => `<div><i style="height:${32 + i * 22}px;background:${lvlColor(l)}"></i><span>${l.cb}%</span></div>`).join('')}</div>`,
+      t: 'Чем больше покупок, тем выше кэшбэк', d: '5 уровней: Bronze, Silver, Gold, Platinum и Legend. Уровень зависит от покупок за последние 12 месяцев.' },
+    { art: () => `<div class="pets">${LEVELS.slice(0, 3).map(l => `<img src="${petSrc(l)}" alt="">`).join('')}</div>`, t: 'Сундук на каждом уровне', d: 'Новый уровень — сундук с подарком в DearBox. На Platinum и Legend — подарок-сюрприз.' },
   ];
   let slide = 0;
   V.onboarding = () => {
@@ -359,7 +390,7 @@
     return `
     <div class="auth">
       <div style="text-align:right"><button class="link" onclick="A.finishOnboarding()">Пропустить</button></div>
-      <div class="slide"><div class="art">${s.art}</div><h1>${s.t}</h1><p class="lead">${s.d}</p></div>
+      <div class="slide"><div class="art">${s.art()}</div><h1>${s.t}</h1><p class="lead">${s.d}</p></div>
       <div class="spacer"></div>
       <div class="dots">${SLIDES.map((_, i) => `<i class="${i === slide ? 'on' : ''}"></i>`).join('')}</div>
       <button class="btn main" onclick="A.nextSlide()">${slide < SLIDES.length - 1 ? 'Дальше' : 'Начать'}</button>
@@ -370,63 +401,63 @@
   V.home = () => {
     const c = cur(), n = nextLevel(), ready = chestReady();
     const left = n ? (LIVE && S.live ? S.live.left : Math.max(n.from - S.spent, 0)) : 0;
-    const name = (S.user && S.user.name) ? ', ' + esc(S.user.name) : '';
+    const name = S.user && S.user.name ? esc(S.user.name) : 'Клуб WeDrink и DearBox';
     return `
     <div class="top">
-      <div><div class="brands" style="color:var(--ink)">Bubble Club</div><div class="hi">Привет${name} 👋</div></div>
-      <button class="icon-btn" onclick="A.go('events')" aria-label="Уведомления">🔔${ready ? '<i class="dot"></i>' : ''}</button>
+      <div><div class="brands">Bubble Club</div><div class="hi">${name}</div></div>
+      <button class="icon-btn" onclick="A.go('events')" aria-label="Уведомления">${ic('bell')}${ready ? '<i class="dot"></i>' : ''}</button>
     </div>
     <div class="install" id="install"><img src="icons/icon-192.png" alt=""><div id="installText"><b>Установите приложение</b>Иконка клуба на экране телефона</div>
-      <button id="installBtn" onclick="A.install()">Установить</button><button class="x" onclick="A.hideInstall()">✕</button></div>
+      <button id="installBtn" onclick="A.install()">Установить</button><button class="x" onclick="A.hideInstall()" aria-label="Скрыть">${ic('x')}</button></div>
     <div class="pad">
-      <div class="hero" style="background:${heroBg(c)}">
+      <div class="hero lvl-card" style="${heroBg(c)}">
         <div class="char"><img src="${petSrc(c)}" alt="${esc(c.name)}"></div>
         <div class="lvl">${esc(c.name)} · уровень ${c.n}</div>
-        ${LIVE && S.live && S.live.boost ? `<div class="lvl" style="background:rgba(255,197,49,.92);color:var(--ink);margin-top:6px;max-width:calc(100% - 118px)">🚀 Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
+        ${LIVE && S.live && S.live.boost ? `<div class="lvl boost">Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · бонусами можно оплатить до ${MAX_BONUS}% покупки</div>
         <div class="row">
           <div class="pill"><b>${levelCashback()}%</b><span>бонусами с каждой покупки</span></div>
-          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до ${esc(n.name)} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
+          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово'}</b><span>до ${esc(n.name)} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
         </div>
-        ${levelTerm() ? `<div class="cap" style="margin-top:10px">⏳ ${levelTerm()}</div>` : ''}
-        <button class="qrbtn" onclick="A.showQR()">📲 Показать QR на кассе</button>
+        ${levelTerm() ? `<div class="cap term">${ic('clock')}${levelTerm()}</div>` : ''}
+        <button class="qrbtn" onclick="A.showQR()">${ic('qr')}Показать QR на кассе</button>
       </div>
-      ${welcomeLeft() ? `<div class="card next" style="margin-top:12px;background:#FFF3D6"><div class="chest" style="background:#fff">🎁</div>
+      ${welcomeLeft() ? `<div class="card next note-gold" style="margin-top:12px"><div class="chest">${ic('gift')}</div>
         <div><b>${fmt(welcomeLeft())} бонусов — подарок на первый напиток в DearBox</b><p>Покажите QR на кассе DearBox и оплатите ими до ${MAX_BONUS}% чека.</p></div></div>` : ''}
-      ${bdayActive() ? `<div class="card next" style="margin-top:12px;background:#FFE3EA"><div class="chest" style="background:#fff">🎂</div>
+      ${bdayActive() ? `<div class="card next note-gold" style="margin-top:12px"><div class="chest">${ic('cake')}</div>
         <div><b>Подарочный кэшбэк ${BIRTHDAY.cashback}% до ${isoDay(S.live.bdayUntil)}</b><p>В честь дня рождения — на все покупки в WeDrink и DearBox.</p></div></div>` : ''}
 
-      ${n ? `<h2>${ready ? 'Сундук готов!' : 'Следующий сундук'}</h2>
+      ${n ? `<h2>${ready ? 'Сундук готов' : 'Следующий сундук'}</h2>
       <div class="card next tappable" onclick="${ready ? 'A.openChest()' : "A.go('collection')"}">
-        <div class="chest ${ready ? 'ready' : ''}">🎁</div>
+        <div class="chest ${ready ? 'ready' : ''}">${ic('gift')}</div>
         <div><b>Сундук · ${esc(n.name)}</b><p>${ready ? 'Нажмите, чтобы открыть: новый уровень и подарок.' : `Ещё ${fmt(left)} ₸ покупок — и откроете ${esc(n.name)}: кэшбэк ${n.cb}% и ${n.gift && n.gift.surprise ? 'подарок-сюрприз' : 'подарок'}.`}</p></div>
-        <div class="go">›</div>
+        <div class="go">${ic('right')}</div>
       </div>` : ''}
 
       ${LIVE && pushSupported() && pushKey() && !S.pushAsked && !S.notif.push && Notification.permission === 'default' ? `<div class="card next" style="margin-top:12px">
-        <div class="chest" style="background:#E3F5F2">🔔</div><div style="flex:1"><b>Включите уведомления</b><p>Сообщим о начислении бонусов, новом сундуке и подарках.</p>
-        <button class="btn main" style="margin-top:10px;padding:11px" onclick="A.askPush()">Включить</button></div>
-        <button class="x" style="align-self:flex-start;border:0;background:none;font-size:18px;color:var(--muted)" onclick="A.skipPush()" aria-label="Не сейчас">✕</button></div>` : ''}
+        <div class="chest">${ic('bell')}</div><div style="flex:1"><b>Включите уведомления</b><p>Сообщим о начислении бонусов, новом сундуке и подарках.</p>
+        <button class="btn main sm" style="margin-top:12px" onclick="A.askPush()">Включить</button></div>
+        <button class="x-btn" onclick="A.skipPush()" aria-label="Не сейчас">${ic('x')}</button></div>` : ''}
 
       ${unreadGifts() ? `<div class="card next tappable" style="margin-top:12px" onclick="A.go('gifts')">
-        <div class="chest" style="background:#E3F5F2">🎀</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">›</div></div>` : ''}
+        <div class="chest">${ic('gift')}</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">${ic('right')}</div></div>` : ''}
 
       ${challenges().length || (LIVE && REFERRAL_BONUS) ? `<h2>Челленджи</h2>
-      <div class="scroll">${LIVE && REFERRAL_BONUS ? `<div class="ch tappable" style="background:linear-gradient(135deg,#FF5A7A,#7446D6)" onclick="A.go('invite')">
-          <div class="t">🤝 Пригласи друга</div><div class="d">Награда: ${fmt(REFERRAL_BONUS)} бонусов</div>
-          <div class="m" style="margin-top:14px"><button class="qrbtn" style="margin:0;padding:8px 12px;font-size:13px" onclick="event.stopPropagation();A.shareInvite()">Поделиться ссылкой</button></div></div>` : ''}${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" style="background:${esc(ch.bg)}" onclick="A.go('challenge/${ch.id}')">
-          <div class="t">${esc(ch.e)} ${esc(ch.title)}</div><div class="d">Награда: ${esc(ch.reward)}</div>
-          <div class="progress"><i style="width:${Math.min(ch.p / ch.goal, 1) * 100}%"></i></div>
-          <div class="m"><span>${ch.done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>`).join('')}</div>` : ''}
+      <div class="scroll">${LIVE && REFERRAL_BONUS ? `<div class="ch tappable" onclick="A.go('invite')">
+          <div class="t">Пригласи друга</div><div class="d">Награда: ${fmt(REFERRAL_BONUS)} бонусов</div>
+          <button class="btn main sm" style="margin-top:12px;min-height:36px;font-size:13px" onclick="event.stopPropagation();A.shareInvite()">Поделиться ссылкой</button></div>` : ''}${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" onclick="A.go('challenge/${ch.id}')">
+          <div class="t">${esc(ch.title)}</div><div class="d">Награда: ${esc(ch.reward)}</div>
+          <div class="progress"><i style="width:${Math.min(ch.p / ch.goal, 1) * 100}%;background:${esc(ch.bg)}"></i></div>
+          <div class="m"><span>${ch.done ? 'Выполнено' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>`).join('')}</div>` : ''}
 
       ${BIRTHDAY.enabled || PROMOS.length ? '<h2>Акции</h2>' : ''}
-      ${BIRTHDAY.enabled ? `<div class="card next"><div class="chest" style="background:#FFE3EA">🎂</div>
+      ${BIRTHDAY.enabled ? `<div class="card next"><div class="chest">${ic('cake')}</div>
         <div style="flex:1"><b>Подарочный кэшбэк на день рождения</b>
         <p>${S.user && S.user.birthday ? `${bdayActive() ? 'Временный кэшбэк' : 'Кэшбэк'} ${BIRTHDAY.cashback}% на ваш день рождения ${bdayDates()}.`
           : `Укажите дату рождения и получите ${BIRTHDAY.cashback}% бонусами ${bdayPeriod()}.`}</p>
-        ${S.user && S.user.birthday ? '' : `<button class="btn main" style="margin-top:10px;padding:11px" onclick="A.go('edit')">Указать день рождения</button>`}</div></div>` : ''}
-      ${PROMOS.map(pr => `<div class="card next" style="margin-top:10px"><div class="chest" style="background:#FFF3D6">${esc(pr.emoji)}</div>
+        ${S.user && S.user.birthday ? '' : `<button class="btn main sm" style="margin-top:12px" onclick="A.go('edit')">Указать день рождения</button>`}</div></div>` : ''}
+      ${PROMOS.map(pr => `<div class="card next" style="margin-top:12px"><div class="chest">${ic('promo')}</div>
         <div><b>${esc(pr.title)}</b><p>${esc(pr.text)}</p></div></div>`).join('')}
       <div style="height:8px"></div>
     </div>`;
@@ -442,13 +473,13 @@
       return list.length ? `<div class="cat">${esc(c)}</div>` + list.map(itemRow).join('') : '';
     }).join('');
     return `
-    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Меню</div>
-      <button class="icon-btn" onclick="A.toggleFavs()" aria-label="Избранное">${onlyFavs ? '❤️' : '🤍'}</button></div>
+    <div class="top"><h1 class="ptitle">Меню</h1>
+      <button class="icon-btn ${onlyFavs ? 'liked' : ''}" onclick="A.toggleFavs()" aria-label="Избранное" aria-pressed="${onlyFavs}">${ic('heart')}</button></div>
     <div class="pad">
-      <div class="search"><span>🔍</span><input id="q" placeholder="Найти напиток" value="${esc(menuQuery)}" oninput="A.searchMenu(this.value)"></div>
+      <div class="search">${ic('search')}<input id="q" placeholder="Найти напиток" value="${esc(menuQuery)}" oninput="A.searchMenu(this.value)"></div>
       <div class="tabs" style="margin-top:12px"><button class="wd ${menuBrand === 'wd' ? 'on' : ''}" onclick="A.menuTab('wd')">WeDrink</button><button class="db ${menuBrand === 'db' ? 'on' : ''}" onclick="A.menuTab('db')">DearBox</button></div>
       <div class="chips"><button class="${menuCat === 'all' ? 'on' : ''}" onclick="A.menuCat('all')">Все</button>${cats.map(([c]) => `<button class="${menuCat === c ? 'on' : ''}" onclick="A.menuCat(${esc(JSON.stringify(c))})">${esc(c)}</button>`).join('')}</div>
-      <div id="menuList">${blocks || `<div class="empty"><div>${onlyFavs ? '🤍' : '🔍'}</div>${onlyFavs ? 'В избранном пока пусто.<br>Нажмите на сердечко у напитка.' : 'Ничего не нашли. Попробуйте другое название.'}</div>`}</div>
+      <div id="menuList">${blocks || `<div class="empty">${ic(onlyFavs ? 'heart' : 'search', 'big')}${onlyFavs ? 'В избранном пока пусто.<br>Нажмите на сердечко у напитка.' : 'Ничего не нашли. Попробуйте другое название.'}</div>`}</div>
     </div>`;
   };
   function itemRow(i) {
@@ -456,7 +487,7 @@
     const key = JSON.stringify(n).replace(/"/g, '&quot;');
     return `<div class="item tappable ${off ? 'off' : ''}" onclick="A.item(${key})"><div class="ph" style="background:${esc(bg)}">${photo ? `<img src="${esc(media(photo))}" alt="" loading="lazy">` : esc(e)}</div>
       <div><div class="n">${esc(n)}</div>${note ? `<div class="s ${off ? 'tag-off' : 'tag-hot'}">${esc(note)}</div>` : ''}<div class="p">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
-      <button class="fav" onclick="event.stopPropagation();A.fav(${key})">${S.favs.includes(n) ? '❤️' : '🤍'}</button></div>`;
+      <button class="fav ${S.favs.includes(n) ? 'liked' : ''}" onclick="event.stopPropagation();A.fav(${key})" aria-label="В избранное">${ic('heart')}</button></div>`;
   }
   function findItem(name) {
     for (const b of ['wd', 'db']) for (const [c, items] of MENU[b]) for (const i of items) if (i[0] === name) return { i, b, c };
@@ -464,12 +495,12 @@
 
   // ---------- Уровни (раньше «Персонажи»; решение владельца 03.12.2026) ----------
   V.collection = () => `
-    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Уровни</div></div>
+    <div class="top"><h1 class="ptitle">Уровни</h1></div>
     <div class="pad">
-      <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Подарок — в сундуке следующего уровня.${levelTerm() ? '<br>⏳ ' + levelTerm() : ''}</p>
+      <p class="muted small" style="margin:0 4px 16px">Открыто ${S.opened} из ${LEVELS.length}. Подарок — в сундуке следующего уровня.${levelTerm() ? '<br>' + levelTerm() : ''}</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
         ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`
-        : `<div class="slot"><div class="e" style="filter:grayscale(1);opacity:.3"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)} 🔒</b><span>уровень ${l.n}</span></div>`).join('')}</div>
+        : `<div class="slot locked"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
       <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b><img src="${petSrc(l)}" alt="" style="width:24px;height:24px;object-fit:contain;vertical-align:-7px;margin-right:6px">${esc(l.name)}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`
         + (l.n > 1 ? `<div class="muted small" style="margin:-4px 0 8px 18px">${giftLine(l.gift)}</div>` : '')).join('')}</div>
@@ -483,23 +514,23 @@
     const list = S.hist.filter(h => histFilter === 'all' || h.brand === histFilter);
     const sign = h => `<div style="text-align:right">${h.plus ? `<div class="plus">+${fmt(h.plus)}</div>` : ''}${h.minus ? `<div class="minus">−${fmt(h.minus)}</div>` : ''}</div>`;
     return `
-    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">История</div>
-      <button class="icon-btn" onclick="A.go('events')">🔔</button></div>
+    <div class="top"><h1 class="ptitle">История</h1>
+      <button class="icon-btn" onclick="A.go('events')" aria-label="Уведомления">${ic('bell')}</button></div>
     <div class="pad">
-      <div class="chips">${[['all', 'Все'], ['wd', 'WeDrink'], ['db', 'DearBox']].map(([k, t]) => `<button class="${histFilter === k ? 'on' : ''}" onclick="A.histFilter('${k}')">${t}</button>`).join('')}</div>
+      <div class="chips" style="padding-top:0">${[['all', 'Все'], ['wd', 'WeDrink'], ['db', 'DearBox']].map(([k, t]) => `<button class="${histFilter === k ? 'on' : ''}" onclick="A.histFilter('${k}')">${t}</button>`).join('')}</div>
       <div class="card list" style="margin-top:12px">${list.length ? list.map(h => h.bonus ? `
-        <div class="r"><div class="grow"><span style="margin-right:6px">${esc(h.e)}</span>${esc(h.title)}
+        <div class="r"><div class="grow">${dot('club')}${esc(h.title)}
           <div class="w">${h.at}</div></div>${sign(h)}</div>` : `
-        <div class="r"><div class="grow"><span class="brand-dot" style="background:${h.brand === 'wd' ? 'var(--wd)' : 'var(--db)'}"></span>${esc(h.place)}
+        <div class="r"><div class="grow">${dot(h.brand)}${esc(h.place)}
           <div class="w">${h.at} · чек ${fmt(h.sum)} ₸${h.refunded ? ' · возврат' : ''}</div></div>${sign(h)}</div>`).join('')
-        : '<div class="empty"><div>🧾</div>Пока пусто.<br>Покажите QR на кассе — покупки и бонусы появятся здесь.</div>'}</div>
+        : `<div class="empty">${ic('qr', 'big')}Пока пусто.<br>Покажите QR на кассе — покупки и бонусы появятся здесь.</div>`}</div>
     </div>`;
   };
 
   V.events = () => `${bar('Уведомления')}
     <div class="pad"><div class="card list">${S.events.length ? S.events.slice().reverse().map(e => `
       <div class="r"><div class="ic">${esc(e.e)}</div><div class="grow">${esc(e.text)}<div class="w">${e.at}</div></div></div>`).join('')
-      : '<div class="empty"><div>🔔</div>Пока тихо.</div>'}</div></div>`;
+      : `<div class="empty">${ic('bell', 'big')}Пока тихо.</div>`}</div></div>`;
 
   // ---------- Челлендж ----------
   V.challenge = id => {
@@ -507,14 +538,14 @@
     const p = ch.p, done = ch.done;
     return `${bar('Челлендж')}
     <div class="pad">
-      <div class="hero" style="background:${esc(ch.bg)}"><div style="font-size:54px">${esc(ch.e)}</div>
-        <div style="font-size:26px;font-weight:900;margin-top:8px">${esc(ch.title)}</div>
-        <div class="progress" style="margin-top:16px;height:10px"><i style="width:${Math.min(p / ch.goal, 1) * 100}%"></i></div>
-        <div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:700;font-size:14px"><span>${done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>
-      <div class="card list" style="margin-top:14px">
-        <div class="r"><div class="ic">🎯</div><div class="grow">Условие<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.cond)}</div></div></div>
-        <div class="r"><div class="ic">🎁</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.reward)}${done && /подар|топпинг|напит/i.test(ch.reward) ? ' — подарок в «Мои подарки»' : ''}</div></div></div>
-        <div class="r"><div class="ic">ℹ️</div><div class="grow">Челленджи не влияют на уровень — он зависит только от суммы покупок.</div></div>
+      <div class="card ch-big">
+        <div class="ptitle" style="font-size:24px">${esc(ch.title)}</div>
+        <div class="progress"><i style="width:${Math.min(p / ch.goal, 1) * 100}%;background:${esc(ch.bg)}"></i></div>
+        <div class="m"><span>${done ? 'Выполнено' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>
+      <div class="card list" style="margin-top:12px">
+        <div class="r"><div class="ic">${ic('target')}</div><div class="grow">Условие<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.cond)}</div></div></div>
+        <div class="r"><div class="ic">${ic('gift')}</div><div class="grow">Награда<div class="w" style="font-size:14px;color:var(--ink)">${esc(ch.reward)}${done && /подар|топпинг|напит/i.test(ch.reward) ? ' — подарок в «Мои подарки»' : ''}</div></div></div>
+        <div class="r"><div class="ic">${ic('info')}</div><div class="grow">Челленджи не влияют на уровень — он зависит только от суммы покупок.</div></div>
       </div>
     </div>`;
   };
@@ -526,34 +557,34 @@
         <div class="ge">${g.image ? `<img src="${esc(media(g.image))}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">` : esc(g.e)}</div>
         <div class="grow"><b>${esc(g.title)}</b><div class="muted small" style="margin-top:3px">${esc(g.brand)} · до ${g.until}</div>${g.desc ? `<div class="muted small" style="margin-top:2px">${esc(g.desc)}</div>` : ''}</div>
         <span class="badge ${g.used ? 'gray' : ''}">${g.used ? 'получен' : 'активен'}</span></div>`).join('')
-      : '<div class="empty"><div>🎀</div>Подарков пока нет.<br>Они появляются при открытии сундука.</div>'}</div>`;
+      : `<div class="empty">${ic('gift', 'big')}Подарков пока нет.<br>Они появляются при открытии сундука.</div>`}</div>`;
 
   // ---------- Профиль ----------
   V.profile = () => {
     const u = S.user || {};
-    const row = (ic, t, act, right) => `<div class="r tappable" onclick="${act}"><div class="ic">${ic}</div><div class="grow">${t}</div>${right || '<span class="go">›</span>'}</div>`;
+    const row = (i, t, act, right) => `<div class="r tappable" onclick="${act}"><div class="ic">${i}</div><div class="grow">${t}</div>${right || `<span class="go">${ic('right')}</span>`}</div>`;
     return `
-    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Профиль</div></div>
+    <div class="top"><h1 class="ptitle">Профиль</h1></div>
     <div class="pad">
-      <div class="card next tappable" style="margin-top:8px" onclick="A.go('edit')">
+      <div class="card next tappable" onclick="A.go('edit')">
         <div class="chest pet-box"><img src="${petSrc(cur())}" alt=""></div>
-        <div><b>${esc(u.name || 'Гость клуба')}</b><p>${phoneMask(u.phone)}${u.telegram ? ' · Telegram ✓' : ''}</p></div><div class="go">›</div></div>
+        <div><b>${esc(u.name || 'Гость клуба')}</b><p>${phoneMask(u.phone)}${u.telegram ? ' · Telegram привязан' : ''}</p></div><div class="go">${ic('right')}</div></div>
       <div class="card list" style="margin-top:12px">
-        ${row('🎀', 'Мои подарки', "A.go('gifts')", unreadGifts() ? `<span class="badge">${unreadGifts()}</span>` : '')}
-        ${row('❤️', 'Избранные напитки', 'A.openFavs()', `<span class="muted small">${S.favs.length}</span>`)}
-        ${row('🤝', 'Пригласить друга', "A.go('invite')")}
-        ${row('💬', 'Книга жалоб и предложений', "A.go('feedback')")}
+        ${row(ic('gift'), 'Мои подарки', "A.go('gifts')", unreadGifts() ? `<span class="badge">${unreadGifts()}</span>` : '')}
+        ${row(ic('heart'), 'Избранные напитки', 'A.openFavs()', `<span class="muted small num">${S.favs.length}</span>`)}
+        ${row(ic('users'), 'Пригласить друга', "A.go('invite')")}
+        ${row(ic('chat'), 'Книга жалоб и предложений', "A.go('feedback')")}
       </div>
       <div class="card list" style="margin-top:12px">
-        ${row('🔔', 'Уведомления', "A.go('settings')")}
-        ${row('📜', 'Правила клуба', "A.go('rules')")}
-        ${row('📞', 'Контакты точек', 'A.contacts()')}
+        ${row(ic('bell'), 'Уведомления', "A.go('settings')")}
+        ${row(ic('doc'), 'Правила клуба', "A.go('rules')")}
+        ${row(ic('phone'), 'Контакты точек', 'A.contacts()')}
       </div>
       ${LIVE ? '' : `<h2>Демо <span class="demo-tag">только в прототипе</span></h2>
       <div class="card list">
-        ${row('🧾', 'Сымитировать покупку в WeDrink', "A.simulate('wd')")}
-        ${row('🧾', 'Сымитировать покупку в DearBox', "A.simulate('db')")}
-        ${row('♻️', 'Сбросить и начать заново', 'A.reset()')}
+        ${row(dot('wd'), 'Сымитировать покупку в WeDrink', "A.simulate('wd')")}
+        ${row(dot('db'), 'Сымитировать покупку в DearBox', "A.simulate('db')")}
+        ${row(ic('reset'), 'Сбросить и начать заново', 'A.reset()')}
       </div>`}
       <button class="btn ghost" style="margin-top:16px" onclick="A.logout()">Выйти</button>
       <p class="muted small" style="text-align:center;margin:14px 0 6px">Bubble Club${LIVE ? '' : ' · демо-режим'}</p>
@@ -578,9 +609,9 @@
 
   V.invite = () => `${bar('Пригласить друга', 'profile')}
     <div class="pad">
-      <div class="hero"><div style="font-size:48px">🤝</div>
-        <div style="font-size:24px;font-weight:900;margin-top:6px">+${REFERRAL_BONUS} бонусов за друга</div>
-        <div class="cap" style="font-size:14px;margin-top:8px;line-height:1.4">Начислим, когда друг зарегистрируется по вашей ссылке и сделает первую покупку.</div></div>
+      <div class="hero">
+        <div class="bal" style="margin-top:0;font-size:32px">+${REFERRAL_BONUS} <small>бонусов за друга</small></div>
+        <div class="cap" style="font-size:14px;margin-top:8px;line-height:1.45">Начислим, когда друг зарегистрируется по вашей ссылке и сделает первую покупку.</div></div>
       <div class="card" style="margin-top:14px;text-align:center">
         <div class="muted small">Ваш код приглашения</div><div class="code" style="margin-top:6px">${refCode()}</div>
         <div class="qr" id="refqr" style="width:180px;height:180px"></div>
@@ -589,21 +620,21 @@
         <b>Вас пригласил друг?</b><p class="muted small" style="margin-top:4px">Введите его код до первой покупки — друг получит бонусы.</p>
         <div style="display:flex;gap:8px;margin-top:10px"><input class="input" id="refc2" placeholder="FR123456" maxlength="8" autocapitalize="characters" style="font-size:16px">
         <button class="btn main" style="width:auto;padding:0 16px" onclick="A.enterRef()">Применить</button></div></div>` : ''}
-      <button class="btn brand" style="margin-top:14px" onclick="A.shareInvite()">Поделиться ссылкой</button>
+      <button class="btn main" style="margin-top:12px" onclick="A.shareInvite()">Поделиться ссылкой</button>
       <div class="card list" style="margin-top:14px"><div class="r"><div class="grow">Приглашено друзей</div><b id="invN">${(S.invite && S.invite.invited) || 0}</b></div><div class="r"><div class="grow">Получено бонусов</div><b id="invE">${(S.invite && S.invite.earned) || 0}</b></div></div>
     </div>`;
 
   V.feedback = () => `${bar('Книга жалоб и предложений', 'profile')}
     <div class="pad">
       <div class="chat" id="chat">${S.chat.map(m => `<div class="msg ${m.from}">${esc(m.text)}<div class="t">${m.from === 'them' ? 'Владелец · ' : ''}${m.at}</div></div>`).join('')}</div>
-      <div class="composer"><textarea id="fb" placeholder="Напишите сообщение"></textarea><button onclick="A.sendFb()" aria-label="Отправить">➤</button></div>
+      <div class="composer"><textarea id="fb" placeholder="Напишите сообщение"></textarea><button onclick="A.sendFb()" aria-label="Отправить">${ic('send')}</button></div>
     </div>`;
 
   V.settings = () => `${bar('Уведомления', 'profile')}
     <div class="pad">
       <div class="card list">
-        <div class="r"><div class="ic">📱</div><div class="grow">Push-уведомления<div class="w">${LIVE && TG ? 'Работают в приложении с экрана «Домой», а здесь — через Telegram' : 'Бонусы, сундуки и подарки на экране телефона'}</div></div><button class="switch ${S.notif.push ? 'on' : ''}" onclick="A.togglePush()"></button></div>
-        <div class="r"><div class="ic">✈️</div><div class="grow">Telegram<div class="w">${LIVE && !S.notif.tgLinked ? 'Войдите через Telegram, чтобы бот присылал сообщения' : 'Сообщения от бота клуба о бонусах и подарках'}</div></div><button class="switch ${S.notif.tg ? 'on' : ''}" onclick="A.toggleTg()"></button></div>
+        <div class="r"><div class="ic">${ic('mobile')}</div><div class="grow">Push-уведомления<div class="w">${LIVE && TG ? 'Работают в приложении с экрана «Домой», а здесь — через Telegram' : 'Бонусы, сундуки и подарки на экране телефона'}</div></div><button class="switch ${S.notif.push ? 'on' : ''}" onclick="A.togglePush()"></button></div>
+        <div class="r"><div class="ic">${ic('send')}</div><div class="grow">Telegram<div class="w">${LIVE && !S.notif.tgLinked ? 'Войдите через Telegram, чтобы бот присылал сообщения' : 'Сообщения от бота клуба о бонусах и подарках'}</div></div><button class="switch ${S.notif.tg ? 'on' : ''}" onclick="A.toggleTg()"></button></div>
       </div>
       <p class="muted small" style="margin:12px 4px;line-height:1.5">На iPhone push-уведомления работают, только если приложение добавлено на экран «Домой» (iOS 16.4 и новее). История всегда сохраняется в разделе «Уведомления».</p>
     </div>`;
@@ -639,15 +670,15 @@
   }
 
   function showReveal(l, gift) {
-    const colors = ['#12A89D', '#1E3FB4', '#FFC531', '#FF5A7A', '#19B37D'];
-    const conf = Array.from({ length: 40 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${Math.random() * .4}s"></i>`).join('');
+    const colors = ['#12A89D', '#1E3FB4', '#E9A92A'];
+    const conf = Array.from({ length: 30 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 3]};animation-delay:${Math.random() * .4}s"></i>`).join('');
     const sheet = $('#modal .sheet'); if (!sheet) return;
-    sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
-      <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px">${esc(l.name)}</b>
-      <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
-      <div class="gift-box">${!gift ? '🎀 Подарок этого уровня вы уже получали раньше — он в «Моих подарках»'
-        : gift.bonus ? `${esc(gift.e)} +${fmt(gift.bonus)} бонусов — уже на вашем балансе`
-        : `${esc(gift.e)} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}`}</div>
+    sheet.innerHTML = `<div class="confetti">${conf}</div>
+      <h3>Уровень ${l.n}</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px;font-weight:600">${esc(l.name)}</b>
+      <p>Теперь ваш кэшбэк — <b style="color:var(--wd-ink)">${l.cb}%</b></p>
+      <div class="gift-box">${!gift ? 'Подарок этого уровня вы уже получали раньше — он в «Моих подарках»'
+        : gift.bonus ? `${ic('gift')}+${fmt(gift.bonus)} бонусов — уже на вашем балансе`
+        : `${ic('gift')}Подарок: ${esc(gift.title)} · ${esc(gift.brand)}`}</div>
       <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
   }
 
@@ -698,7 +729,7 @@
     tgLogin() {
       if (LIVE && TG) return A.tgWebApp();
       if (LIVE) return A.tgLive();
-      modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Вход через Telegram</h3>
+      modal(`<div style="text-align:center"><div class="sheet-ic">${ic('send')}</div><h3>Вход через Telegram</h3>
         <p>В рабочей версии откроется Telegram: нужно нажать «Подтвердить», и бот передаст номер телефона.</p>
         <button class="btn tg" style="margin-top:18px" onclick="A.tgConfirm()">Подтвердить (демо)</button></div>`);
     },
@@ -709,7 +740,7 @@
       try { st = await api('/auth/wa/start', { method: 'POST', body: authBody() }); }
       catch (e) { toast(e.message); return; }
       A._wa = st.token;
-      modal(`<div style="text-align:center"><div style="font-size:54px">💬</div><h3>Вход через WhatsApp</h3>
+      modal(`<div style="text-align:center"><div class="sheet-ic">${ic('chat')}</div><h3>Вход через WhatsApp</h3>
         <p>1. Откройте WhatsApp и отправьте готовое сообщение «${esc(st.text)}» — менять его не нужно.</p>
         <a class="btn wa" style="margin-top:12px;text-decoration:none" href="${esc(st.link)}" target="_blank" rel="noopener">Открыть WhatsApp</a>
         <p style="margin-top:16px">2. Бот сразу ответит кодом — введите его здесь:</p>
@@ -743,7 +774,7 @@
       // (и на iPhone) открывала пустую вкладку браузера с крестиком, которая оставалась висеть после возврата.
       const u = new URL(start.link);
       const appLink = `tg://resolve?domain=${u.pathname.slice(1)}&start=${encodeURIComponent(u.searchParams.get('start') || '')}`;
-      const m = modal(`<div style="text-align:center"><div style="font-size:54px">✈️</div><h3>Подтвердите в Telegram</h3>
+      const m = modal(`<div style="text-align:center"><div class="sheet-ic">${ic('send')}</div><h3>Подтвердите в Telegram</h3>
         <p>В боте клуба нажмите «Старт», затем «📱 Поделиться номером». После этого вернитесь сюда — вход выполнится сам.</p>
         <a class="btn tg" style="margin-top:18px;text-decoration:none" href="${appLink}">Открыть Telegram</a>
         <p class="small" id="tgWait">Ждём подтверждения…</p>
@@ -774,7 +805,7 @@
       const r = await tgWebAppRequest().catch(e => { toast(e.message); return null; });
       if (!r) return;
       if (r.status === 'ok') { closeModal(); await afterLogin(r.session); return; }
-      modal(`<div style="text-align:center"><div style="font-size:54px">📱</div><h3>Поделитесь номером</h3>
+      modal(`<div style="text-align:center"><div class="sheet-ic">${ic('mobile')}</div><h3>Поделитесь номером</h3>
         <p>По номеру мы найдём ваши бонусы в WeDrink и DearBox. Это нужно один раз — дальше вход будет автоматическим.</p>
         <button class="btn tg" style="margin-top:18px" onclick="A.tgShare()">Поделиться номером</button>
         <p class="small" id="tgWait"></p></div>`);
@@ -819,11 +850,11 @@
     nextSlide() { if (slide < SLIDES.length - 1) { slide++; render(); } else A.finishOnboarding(); },
     finishOnboarding() {
       S.onboarded = true; save(); go('home');
-      if (WELCOME_MODE === 'profile' && WELCOME_BONUS) setTimeout(() => toast(`🎉 +${WELCOME_BONUS} бонусов за профиль!`), 400);
+      if (WELCOME_MODE === 'profile' && WELCOME_BONUS) setTimeout(() => toast(`+${WELCOME_BONUS} бонусов за профиль`), 400);
     },
 
     showQR() {
-      const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><h3>Ваш QR-код</h3>
+      const m = modal(`<button class="close" onclick="A.close()" aria-label="Закрыть">${ic('x')}</button><div style="text-align:center"><h3>Ваш QR-код</h3>
         <p>Покажите кассиру в WeDrink или DearBox — бонусы начислятся после оплаты.</p>
         <div class="qr" id="qrc"></div><div class="code">${clientCode()}</div>
         <p class="small">Баланс: <b style="color:var(--ink)">${fmt(S.balance)} бонусов</b> · кэшбэк ${cashbackNow()}%</p></div>`);
@@ -834,7 +865,7 @@
     openChest() {
       const n = nextLevel(); if (!n || !chestReady()) return;
       const m = modal(`<div id="chestStage"><h3>У вас новый сундук!</h3><p>Нажмите на сундук, чтобы открыть</p>
-        <div class="big-chest" id="bigChest" onclick="A.crack()">🎁</div></div>`, true);
+        <div class="big-chest" id="bigChest" onclick="A.crack()">${ic('gift')}</div></div>`, true);
       m.dataset.lock = '1';
     },
     crack() {
@@ -858,16 +889,16 @@
     charCard(n) {
       const l = LEVELS[n - 1];
       modal(`<div style="text-align:center"><div class="big-e"><img src="${petSrc(l)}" alt=""></div><h3>${esc(l.name)}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
-        ${l.n > 1 ? `<div class="gift-box">${giftLine(l.gift)}</div>` : ''}</div>`);
+        ${l.n > 1 ? `<div class="gift-box">${ic('gift')}${giftLine(l.gift)}</div>` : ''}</div>`);
     },
     showGift(id) {
       const g = S.gifts.find(x => String(x.id) === String(id)); if (!g) return;
-      const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center">${g.image ? `<img src="${esc(media(g.image))}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:22px">` : `<div style="font-size:60px">${esc(g.e)}</div>`}<h3>${esc(g.title)}</h3>
+      const m = modal(`<button class="close" onclick="A.close()" aria-label="Закрыть">${ic('x')}</button><div style="text-align:center">${g.image ? `<img src="${esc(media(g.image))}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:22px">` : `<div style="font-size:60px">${esc(g.e)}</div>`}<h3>${esc(g.title)}</h3>
         ${g.desc ? `<p>${esc(g.desc)}</p>` : ''}<p>${esc(g.brand)} · действует до ${g.until}. Покажите код кассиру.</p><div class="qr" id="gqr" style="width:170px;height:170px"></div><div class="code">${g.code}</div>
         ${LIVE ? '<p class="small">Кассир отсканирует код — подарок отметится сам.</p>' : `<button class="btn ghost" style="margin-top:16px" onclick="A.useGift('${g.id}')">Кассир отметил — подарок получен</button>`}</div>`);
       drawQR(m.querySelector('#gqr'), g.code);
     },
-    useGift(id) { const g = S.gifts.find(x => String(x.id) === String(id)); if (g) g.used = true; save(); closeModal(); render(); toast('Приятного! 🎉'); },
+    useGift(id) { const g = S.gifts.find(x => String(x.id) === String(id)); if (g) g.used = true; save(); closeModal(); render(); toast('Подарок получен'); },
 
     menuTab(b) { menuBrand = b; menuCat = 'all'; render(); },
     menuCat(c) { menuCat = c; render(); },
@@ -876,20 +907,20 @@
     openFavs() { onlyFavs = true; menuQuery = ''; menuCat = 'all'; go('menu'); },
     fav(n) {
       const i = S.favs.indexOf(n); i >= 0 ? S.favs.splice(i, 1) : S.favs.push(n); save(); render();
-      toast(i >= 0 ? 'Убрано из избранного' : 'Добавлено в избранное ❤️');
+      toast(i >= 0 ? 'Убрано из избранного' : 'Добавлено в избранное');
       if (LIVE) (i >= 0 ? api('/me/favorites?item=' + encodeURIComponent(n), { method: 'DELETE' }) : api('/me/favorites', { method: 'POST', body: { item: n } })).catch(e => toast(e.message));
     },
     item(n) {
       const f = findItem(n); if (!f) return; const [name, note, price, e, bg, from, photo, desc] = f.i, liked = S.favs.includes(name);
       const key = JSON.stringify(name).replace(/"/g, '&quot;');
-      modal(`<div style="background:${esc(bg)};border-radius:22px;height:${photo ? 220 : 170}px;display:grid;place-items:center;font-size:96px;overflow:hidden;position:relative">${photo ? `<img src="${esc(media(photo))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">` : esc(e)}</div>
+      modal(`<div style="background:${esc(bg)};border-radius:16px;height:${photo ? 220 : 168}px;display:grid;place-items:center;font-size:96px;overflow:hidden;position:relative">${photo ? `<img src="${esc(media(photo))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">` : esc(e)}</div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:16px">
-          <div><div class="muted small" style="font-weight:700">${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${f.c}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
-          <div style="font-size:22px;font-weight:900;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
+          <div><div class="muted small">${dot(f.b)}${f.b === 'wd' ? 'WeDrink' : 'DearBox'} · ${esc(f.c)}</div><h3 style="margin-top:4px">${esc(name)}</h3></div>
+          <div class="num" style="font-size:22px;font-weight:600;white-space:nowrap">${from ? 'от ' : ''}${fmt(price)} ₸</div></div>
         ${desc ? `<p style="color:var(--ink)">${esc(desc)}</p>` : ''}
-        ${note ? `<p class="${note === 'нет в наличии' ? 'tag-off' : 'tag-hot'}">${note === 'хит' ? '🔥 Хит продаж' : note === 'нет в наличии' ? 'Сейчас нет в наличии' : esc(note)}</p>` : ''}
-        <p>Кэшбэк на вашем уровне: <b style="color:var(--wd)">≈ ${fmt(price * cashbackNow() / 100)} бонусов</b>${from ? ' (за минимальный размер)' : ''}.</p>
-        <button class="btn ${liked ? 'ghost' : 'main'}" style="margin-top:16px" onclick="A.fav(${key});A.close()">${liked ? 'Убрать из избранного' : '❤️ В избранное'}</button>`);
+        ${note ? `<p class="${note === 'нет в наличии' ? 'tag-off' : 'tag-hot'}">${note === 'хит' ? 'Хит продаж' : note === 'нет в наличии' ? 'Сейчас нет в наличии' : esc(note)}</p>` : ''}
+        <p>Кэшбэк на вашем уровне: <b style="color:var(--wd-ink)">≈ ${fmt(price * cashbackNow() / 100)} бонусов</b>${from ? ' (за минимальный размер)' : ''}.</p>
+        <button class="btn ${liked ? 'ghost' : 'main'}" style="margin-top:16px" onclick="A.fav(${key});A.close()">${liked ? 'Убрать из избранного' : 'В избранное'}</button>`);
     },
     histFilter(f) { histFilter = f; render(); },
 
@@ -931,7 +962,7 @@
       if (LIVE) {
         try {
           if (S.notif.push) { await disablePush(); S.notif.push = false; toast('Push-уведомления выключены'); }
-          else { await enablePush(); S.notif.push = true; S.pushAsked = true; toast('🔔 Уведомления включены'); }
+          else { await enablePush(); S.notif.push = true; S.pushAsked = true; toast('Уведомления включены'); }
         } catch (e) { toast(e.message); }
         save(); render(); return;
       }
@@ -954,7 +985,7 @@
     },
     // Карточка на главной: один раз предложить уведомления (нажатие кнопки нужно iPhone для разрешения)
     async askPush() {
-      try { await enablePush(); S.notif.push = true; toast('🔔 Готово! Сообщим о бонусах и подарках'); } catch (e) { toast(e.message); }
+      try { await enablePush(); S.notif.push = true; toast('Готово, сообщим о бонусах и подарках'); } catch (e) { toast(e.message); }
       S.pushAsked = true; save(); render();
     },
     skipPush() { S.pushAsked = true; save(); render(); },
@@ -971,7 +1002,7 @@
       const code = ($('#refc2').value || '').trim().toUpperCase();
       if (!code) { toast('Введите код друга'); return; }
       api('/me/referral', { method: 'POST', body: { code } })
-        .then(() => api('/me/invite')).then(r => { S.invite = r; render(); toast('🤝 Код принят! Друг получит бонусы после вашей первой покупки'); })
+        .then(() => api('/me/invite')).then(r => { S.invite = r; render(); toast('Код принят. Друг получит бонусы после вашей первой покупки'); })
         .catch(e => toast(e.message));
     },
     shareInvite() {
@@ -985,13 +1016,13 @@
     },
     contacts() {
       modal(`<h3>Контакты</h3><div class="list" style="margin-top:8px">
-        <div class="r"><div class="ic" style="background:#E3F5F2">🧋</div><div class="grow"><b>WeDrink</b><div class="w">Мороженое, чай и кофе</div></div><a class="link" href="tel:+77272569999">Позвонить</a></div>
-        <div class="r"><div class="ic" style="background:#E5EAFB">🧋</div><div class="grow"><b>DearBox</b><div class="w">Пр. Назарбаева, 180, Уральск · 11:00–23:00</div></div><a class="link" href="tel:+77058044443">Позвонить</a></div>
+        <div class="r"><div class="ic">${dot('wd')}</div><div class="grow"><b>WeDrink</b><div class="w">Мороженое, чай и кофе</div></div><a class="link" href="tel:+77272569999">Позвонить</a></div>
+        <div class="r"><div class="ic">${dot('db')}</div><div class="grow"><b>DearBox</b><div class="w">Пр. Назарбаева, 180, Уральск · 11:00–23:00</div></div><a class="link" href="tel:+77058044443">Позвонить</a></div>
       </div>`);
     },
     install() {
       if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(c => { deferredPrompt = null; if (c.outcome === 'accepted') A.hideInstall(); }); }
-      else toast('Нажмите «Поделиться» ⬆️ → «На экран Домой»');
+      else toast('Нажмите «Поделиться» → «На экран Домой»');
     },
     hideInstall() { S.installHidden = true; save(); const i = $('#install'); if (i) i.classList.remove('on'); },
     render: () => render(),
@@ -1057,7 +1088,7 @@
     // Из мини-приложения Telegram добавить на экран «Домой» нельзя — баннер не показываем
     const el = $('#install'); if (!el || standalone || S.installHidden || TG) return;
     if (deferredPrompt) el.classList.add('on');
-    else if (isIOS) { $('#installText').innerHTML = '<b>Добавьте на экран «Домой»</b>В Safari: «Поделиться» ⬆️ → «На экран Домой»'; $('#installBtn').style.display = 'none'; el.classList.add('on'); }
+    else if (isIOS) { $('#installText').innerHTML = '<b>Добавьте на экран «Домой»</b>В Safari: «Поделиться» → «На экран Домой»'; $('#installBtn').style.display = 'none'; el.classList.add('on'); }
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; showInstallHint(); });
   window.addEventListener('appinstalled', () => A.hideInstall());
