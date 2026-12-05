@@ -169,7 +169,10 @@
   const lvlColor = l => LEVEL_COLORS[((l ? l.n : 1) - 1) % LEVEL_COLORS.length];
   const petSrc = l => l && l.image ? media(l.image) : 'img/levels/' + (l ? l.n : 1) + '.webp';
   // Карта на главной — в цвет уровня: сплошной, CSS затемняет его, чтобы белый текст читался (.hero, --lvl)
-  const heroBg = l => `--lvl:${lvlColor(l)}`;
+  // Карта уровня как на макетах владельца: светлый центр и тёмный край своего цвета, тёмный текст кнопки QR
+  const LEVEL_CARD = [['#BC6C3C', '#6A3317', '#5A2A12'], ['#A6B1C0', '#5B6676', '#2E3540'], ['#D8A63E', '#8A5A10', '#5A3A08'],
+    ['#7892B2', '#3B4F6D', '#22324A'], ['#8C46AA', '#3D1555', '#3D1555']];
+  const heroBg = l => { const [hl, hd, ht] = LEVEL_CARD[((l ? l.n : 1) - 1) % LEVEL_CARD.length]; return `--lvl:${lvlColor(l)};--hl:${hl};--hd:${hd};--ht:${ht}`; };
 
   function tgWebAppRequest() {
     return api('/auth/telegram/webapp', { method: 'POST', body: authBody({ initData: TG.initData }) });
@@ -418,7 +421,7 @@
         <div class="cap">1 бонус = 1 ₸ · бонусами можно оплатить до ${MAX_BONUS}% покупки</div>
         <div class="row">
           <div class="pill"><b>${levelCashback()}%</b><span>бонусами с каждой покупки</span></div>
-          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово'}</b><span>до ${esc(n.name)} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
+          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово'}</b><span>до ${esc(n.name)} (${n.cb}%)</span>` : '<b>MAX</b><span>максимальный уровень</span>'}</div>
         </div>
         ${levelTerm() ? `<div class="cap term">${ic('clock')}${levelTerm()}</div>` : ''}
         <button class="qrbtn" onclick="A.showQR()">${ic('qr')}Показать QR на кассе</button>
