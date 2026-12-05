@@ -162,19 +162,12 @@
     if (sub) { await api('/me/push', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
   }
 
-  // Картинки: загруженные владельцем (/media/… на сервере клуба), иначе медаль цвета уровня (решение 03.12.2026)
+  // Картинки: загруженные владельцем (/media/… на сервере клуба), иначе значок уровня img/levels/1..5.webp
+  // (бронзовая медаль, серебряная розетка, золотой шестиугольник, бриллиант Platinum, корона Legend)
   const media = u => u && u.startsWith('/media/') ? API_BASE + u : (u || '');
   const LEVEL_COLORS = ['#B8733A', '#8E99A8', '#D9A11C', '#3E95AD', '#7446D6'];   // Bronze, Silver, Gold, Platinum, Legend
   const lvlColor = l => LEVEL_COLORS[((l ? l.n : 1) - 1) % LEVEL_COLORS.length];
-  function medal(l) {
-    const c = lvlColor(l), n = l ? l.n : 1;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M36 4h20l12 38H48z" fill="#E8505B"/>`
-      + `<path d="M84 4H64L52 42h20z" fill="#3E7BE0"/><circle cx="60" cy="76" r="40" fill="${c}"/>`
-      + `<circle cx="60" cy="76" r="31" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>`
-      + `<text x="60" y="91" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#fff" text-anchor="middle">${n}</text></svg>`;
-    return 'data:image/svg+xml,' + encodeURIComponent(svg);
-  }
-  const petSrc = l => l && l.image ? media(l.image) : medal(l);
+  const petSrc = l => l && l.image ? media(l.image) : 'img/levels/' + (l ? l.n : 1) + '.webp';
   // Карта на главной — в цвет уровня
   const heroBg = l => `linear-gradient(135deg, ${lvlColor(l)}, ${lvlColor(l)}CC 55%, #1E2A44)`;
 
@@ -476,9 +469,9 @@
       <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Подарок — в сундуке следующего уровня.${levelTerm() ? '<br>⏳ ' + levelTerm() : ''}</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
         ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`
-        : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
+        : `<div class="slot"><div class="e" style="filter:grayscale(1);opacity:.3"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)} 🔒</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
-      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b><span class="brand-dot" style="background:${lvlColor(l)}"></span>${esc(l.name)}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`
+      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b><img src="${petSrc(l)}" alt="" style="width:24px;height:24px;object-fit:contain;vertical-align:-7px;margin-right:6px">${esc(l.name)}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`
         + (l.n > 1 ? `<div class="muted small" style="margin:-4px 0 8px 18px">${giftLine(l.gift)}</div>` : '')).join('')}</div>
       <p class="muted small" style="margin:10px 4px">Уровень зависит от покупок в WeDrink и DearBox за последние 12 месяцев. Новый уровень держится год:
         ${LEVEL_TERM.renew_visits} ${pokupok(LEVEL_TERM.renew_visits)} за этот год — и он продлится ещё на год, иначе опустится на один уровень. Если покупку вернули, уровень пересчитывается.</p>
@@ -1010,7 +1003,7 @@
   }
 
   // ---------- Маршруты ----------
-  const TABS = [['home', '🏠', 'Главная'], ['menu', '🧋', 'Меню'], ['collection', '⭐', 'Уровни'], ['history', '🧾', 'История'], ['profile', '👤', 'Профиль']];
+  const TABS = [['home', 'home', 'Главная'], ['menu', 'menu', 'Меню'], ['collection', 'levels', 'Уровни'], ['history', 'history', 'История'], ['profile', 'profile', 'Профиль']];
   const PUBLIC = ['welcome', 'phone', 'otp', 'rules', 'login'];
   function render() {
     let [route, arg] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
@@ -1026,7 +1019,7 @@
     const app = $('#app');
     app.className = 'app' + (isTab ? ' with-nav' : '');
     app.innerHTML = `<div id="view">${view}</div>` + (isTab ? `<nav class="tabbar">${TABS.map(([k, i, t]) =>
-      `<button class="${k === route ? 'on' : ''}" onclick="A.go('${k}')"><span class="i">${i}</span>${t}</button>`).join('')}</nav>` : '');
+      `<button class="${k === route ? 'on' : ''}" onclick="A.go('${k}')"><img class="i" src="img/nav/${i}.png" alt="">${t}</button>`).join('')}</nav>` : '');
     if (route === 'invite') {
       drawQR($('#refqr'), inviteLink());
       if (LIVE) api('/me/invite').then(r => {

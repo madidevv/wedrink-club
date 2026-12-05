@@ -182,10 +182,10 @@
     levels() {
       modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней. Порог — сумма покупок клиента за последние 12 месяцев. Новый уровень держится год:
         если за год клиент сделал нужное число покупок — продлевается ещё на год, иначе опускается на один уровень.
-        Без своей картинки показывается медаль цвета уровня; значок-эмодзи нужен для сообщений в Telegram и push.</p>
+        Без своей картинки показывается встроенный значок уровня; значок-эмодзи нужен для сообщений в Telegram и push.</p>
         ${lbl('Покупок за год для продления уровня')}${inp('lRV', (S.level_term || {}).renew_visits || 10, 'number', 'min="1" max="365"')}
         ${S.levels.map((l, i) => `<div class="card" style="margin-top:10px;padding:12px">
-          <b>Уровень ${l.n}</b>${lbl('Картинка уровня (необязательно)')}${imgField('lI' + i, l.image, Staff.medal(l.n))}
+          <b>Уровень ${l.n}</b>${lbl('Картинка уровня (необязательно)')}${imgField('lI' + i, l.image, 'img/levels/' + l.n + '.webp')}
           <div class="grid2" style="grid-template-columns:1fr 110px">${'<div>' + lbl('Название уровня') + inp('lN' + i, l.name) + '</div><div>' + lbl('Значок в сообщениях') + inp('lE' + i, l.e) + '</div>'}
           ${'<div>' + lbl('Порог, ₸') + inp('lF' + i, l.from, 'number', i === 0 ? 'disabled' : '') + '</div><div>' + lbl('Кэшбэк, %') + inp('lC' + i, l.cb, 'number') + '</div>'}</div>
           ${lbl('Подарок в сундуке')}${inp('lG' + i, l.gift.title)}

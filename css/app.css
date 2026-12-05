@@ -177,7 +177,7 @@ h2 a { font-size: 14px; font-weight: 700; color: var(--wd); text-decoration: non
 nav.tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; background: rgba(255,255,255,.96);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line); display: flex; padding: 8px 6px calc(10px + env(safe-area-inset-bottom)); z-index: 6; }
 nav.tabbar button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: var(--muted); padding: 4px 0; }
-nav.tabbar .i { font-size: 22px; filter: grayscale(1); opacity: .55; }
+nav.tabbar .i { width: 26px; height: 26px; object-fit: contain; filter: grayscale(1); opacity: .45; }
 nav.tabbar button.on { color: var(--ink); } nav.tabbar button.on .i { filter: none; opacity: 1; }
 
 /* шторки и окна */
@@ -227,7 +227,7 @@ textarea.mini { resize: vertical; }
 .colorbtn { width: 38px; height: 38px; border-radius: 12px; border: 3px solid transparent; cursor: pointer; }
 .colorbtn.on { border-color: var(--ink); }
 
-/* Персонажи уровней — картинки img/pets/1..5.webp */
+/* Значки уровней — картинки img/levels/1..5.webp */
 .hero .char img { width: 104px; height: 104px; display: block; transform: rotate(-6deg); }
 .slot .e img { width: 64px; height: 64px; display: block; }
 .big-e img { width: 170px; height: 170px; display: block; margin: 0 auto; animation: pop .5s cubic-bezier(.2,1.4,.4,1); }
