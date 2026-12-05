@@ -153,7 +153,7 @@
       try {
         const g = await api('/admin/gifts/redeem', { method: 'POST', body: { code, brand } });
         modal(`<div style="text-align:center"><div style="font-size:64px">${esc(g.emoji)}</div><h3>Выдайте: ${esc(g.title)}</h3>
-          <p>${esc(g.brand)} · подарок отмечен как полученный</p>
+          <p>${esc(g.brand)} · подарок отмечен как полученный</p><p class="muted small">Напиток в подарок — до 1 000 ₸: если гость выбрал дороже, он доплачивает разницу. Это не оплата бонусами — лимит 50% не действует.</p>
           <button class="btn main" style="margin-top:16px" onclick="Staff.close();K.after()">Готово</button></div>`);
       } catch (e) { toast(e.message); }
     },

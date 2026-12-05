@@ -217,13 +217,13 @@
       await save({ levels, level_term: Object.assign({}, S.level_term, { renew_visits: num('lRV') }) });
     },
     bonuses() {
-      modal(`<h3>Бонусы</h3>${lbl('Приветственные бонусы')}${inp('wB', S.welcome_bonus, 'number')}
-        ${lbl('Когда начислять')}<select class="mini" id="wM">${[['register', 'При регистрации — только в DearBox'], ['profile', 'За заполненный профиль — в обоих брендах']]
-          .map(([k, t]) => `<option value="${k}" ${k === (S.welcome_mode || 'register') ? 'selected' : ''}>${t}</option>`).join('')}</select>
-        ${lbl('Пригласившему — после первой покупки друга')}${inp('rB', S.referral_bonus, 'number')}
+      // Бонуса за заполненный профиль больше нет (чек-лист владельца): приветственные — только при регистрации, в DearBox
+      modal(`<h3>Бонусы</h3>${lbl('Приветственные бонусы — при регистрации, тратятся только в DearBox')}${inp('wB', S.welcome_bonus, 'number')}
+        <p class="muted small" style="margin:4px 0 0">Клиент видит их как «подарок на первый напиток в DearBox». Отдельного бонуса за профиль нет.</p>
+        ${lbl('Пригласившему — после первой покупки друга (другу отдельного бонуса нет)')}${inp('rB', S.referral_bonus, 'number')}
         ${lbl('Бонусами можно оплатить не больше, % чека')}${inp('mB', S.max_bonus_percent ?? 50, 'number')}${err()}${saveBtn('AdmSet.saveBonuses()')}`);
     },
-    async saveBonuses() { await save({ welcome_bonus: num('wB'), welcome_mode: val('wM'), referral_bonus: num('rB'), max_bonus_percent: num('mB') }); },
+    async saveBonuses() { await save({ welcome_bonus: num('wB'), welcome_mode: 'register', referral_bonus: num('rB'), max_bonus_percent: num('mB') }); },
     hundredth() {
       const h = S.hundredth || { enabled: true, every: 100, title: '' };
       modal(`<h3>Каждый N-й участник</h3><p>Считаются клиенты, которые сделали первую покупку. Номер клиенту не показываем — он просто получает подарок, а вам приходит сообщение.</p>
@@ -235,7 +235,8 @@
     async saveHundredth() { await save({ hundredth: { enabled: $('#hOn').classList.contains('on'), every: num('hN'), title: val('hT') } }); },
     birthday() {
       const b = S.birthday;
-      modal(`<h3>Неделя дня рождения</h3><p>Клиенту с днём рождения в профиле кэшбэк повышается автоматически.</p>
+      modal(`<h3>Неделя дня рождения</h3><p>Клиенту с днём рождения в профиле кэшбэк повышается автоматически — вместо процента уровня.
+        По чек-листу клуба: 10% и 3 дня до и после. Напоминания уходят за 5 дней до начала и в первый день.</p>
         <div class="r" style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><b>Включено</b>
           <button class="switch ${b.enabled ? 'on' : ''}" id="bdOn" onclick="this.classList.toggle('on')"></button></div>
         <div class="grid2"><div>${lbl('Кэшбэк, %')}${inp('bdC', b.cashback, 'number')}</div><div>${lbl('Дней до и после')}${inp('bdD', b.days, 'number')}</div></div>
