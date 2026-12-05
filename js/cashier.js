@@ -93,6 +93,9 @@
       <div style="height:20px"></div>`);
   }
 
+  // Бонусами можно оплатить не больше max_bonus_percent чека (сервер присылает в карточке клиента; решение 03.12.2026)
+  const pct = () => (client && client.max_bonus_percent) || 50;
+  const bonusCap = total => Math.floor(total * pct() / 100);
   const num = id => { const el = $(id); return el ? Math.max(0, parseInt((el.value || '').replace(/\D/g, ''), 10) || 0) : 0; };
 
   window.K = {
@@ -104,10 +107,11 @@
       if (!total) { pv.textContent = 'Введите сумму чека'; return; }
       if (bonus > total) { pv.textContent = '⚠️ Бонусов больше, чем сумма чека'; return; }
       if (bonus > client.balance) { pv.textContent = `⚠️ На балансе только ${fmt(client.balance)} бонусов`; return; }
+      if (bonus > bonusCap(total)) { pv.textContent = `⚠️ Бонусами — не больше ${pct()}% чека: до ${fmt(bonusCap(total))}`; return; }
       const money = total - bonus;
       pv.innerHTML = `К оплате деньгами: <b>${fmt(money)} ₸</b><br>Начислится ≈ <b>${fmt(Math.floor(money * client.cashback / 100))}</b> бонусов (${client.cashback}%)`;
     },
-    maxBonus() { $('#bonus').value = Math.min(client.balance, num('#total')); K.preview(); },
+    maxBonus() { $('#bonus').value = Math.max(0, Math.min(client.balance, bonusCap(num('#total')))); K.preview(); },
     async submit() {
       const check = $('#check').value.trim(), total = num('#total'), bonus = num('#bonus');
       const err = $('#err'); err.textContent = '';
@@ -148,11 +152,12 @@
     },
     palPick(i) {
       // Бонусы тратить можно всегда: оплатой в чек, а где Paloma это пока не умеет (bonus_ok = false) — скидкой в Paloma
-      const c = palChecks[i], canBonus = client.by_qr, max = Math.min(client.balance, c.due), asDiscount = c.bonus_ok === false;
+      const c = palChecks[i], canBonus = client.by_qr, asDiscount = c.bonus_ok === false;
+      const max = Math.max(0, Math.min(client.balance, c.due, c.bonus_max ?? bonusCap(c.total)));   // лимит % чека
       modal(`<h3>Чек ${esc(c.number || c.id)} · ${fmt(c.total)} ₸</h3>
         <p class="muted small">${esc(c.lines.join(', '))}</p>
         <p>Клиент: <b>${esc(client.name || 'Клиент клуба')}</b> · кэшбэк ${client.cashback}%</p>
-        ${canBonus && max > 0 ? `<div class="field"><label>Оплатить бонусами (на балансе ${fmt(client.balance)}, к оплате ${fmt(c.due)} ₸)</label>
+        ${canBonus && max > 0 ? `<div class="field"><label>Оплатить бонусами (на балансе ${fmt(client.balance)}, к оплате ${fmt(c.due)} ₸, не больше ${pct()}% чека)</label>
           <div style="display:flex;gap:8px"><input class="input" id="palB" inputmode="numeric" value="0">
           <button class="btn ghost" style="width:auto;padding:0 14px;font-size:14px" onclick="$('#palB').value=${max}">Максимум</button></div>
           ${asDiscount ? '<p class="muted small" style="margin-top:6px">После привязки сделайте в Paloma скидку на эту сумму — клуб подскажет.</p>' : ''}</div>`

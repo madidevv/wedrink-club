@@ -14,6 +14,7 @@
   let WELCOME_BONUS = 300;     // за заполненный профиль
   let REFERRAL_BONUS = 500;    // пригласившему, после первой покупки друга
   let PROMOS = [], BIRTHDAY = { enabled: true, cashback: 15, days: 7 };
+  let MAX_BONUS = 50;          // бонусами можно оплатить не больше этой доли чека, % (настройка владельца)
   const CHALLENGES = [
     { id: 'visits3', e: '🔥', title: '3 визита за неделю', reward: '+300 бонусов', cond: 'Сделайте 3 покупки в любом из брендов за 7 дней.', goal: 3, until: '01.12', bg: 'linear-gradient(135deg,#12A89D,#0B7F77)' },
     { id: 'both', e: '🤝', title: 'Два бренда', reward: 'Топпинг в подарок', cond: 'Купите хотя бы по одному напитку в WeDrink и в DearBox.', goal: 2, until: '15.12', bg: 'linear-gradient(135deg,#12A89D,#1E3FB4)' },
@@ -104,6 +105,7 @@
     if (c.welcome_bonus != null) WELCOME_BONUS = c.welcome_bonus;
     if (c.referral_bonus != null) REFERRAL_BONUS = c.referral_bonus;
     if (c.birthday) BIRTHDAY = c.birthday;
+    if (c.max_bonus_percent != null) MAX_BONUS = c.max_bonus_percent;
     PROMOS = c.promos || [];
     if (c.menu) window.MENU = c.menu;           // меню из админки; иначе — вшитое в js/data.js
   }
@@ -205,15 +207,42 @@
   // «за 2 дня до и 2 дня после дня рождения» — сколько дней, задаёт владелец в админке
   const dn = n => n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'дня' : 'дней';
   const bdayPeriod = () => BIRTHDAY.days ? `за ${BIRTHDAY.days} ${dn(BIRTHDAY.days)} до и ${BIRTHDAY.days} ${dn(BIRTHDAY.days)} после дня рождения` : 'в день рождения';
-  // Почему кэшбэк выше уровня: неделя дня рождения или награда челленджа (иначе на главной «15% на уровне 1» непонятно)
-  const cashbackWhy = () => {
-    const L = LIVE && S.live, now = cashbackNow(), lvl = (L && L.lvlcb) || cur().cb;
-    if (!L || now <= lvl) return 'ваш кэшбэк';
-    const boost = L.boost && L.boost.percent >= now;
-    const until = boost ? isoToLocal(L.boost.until).slice(0, 5) : L.bday >= now && L.bdayUntil ? isoDay(L.bdayUntil) : '';
-    const why = boost ? '🚀 за челлендж' : L.bday >= now ? '🎂 в честь дня рождения' : 'повышенный';
-    return `${until ? 'до ' + until + ' · ' : ''}${why} · обычный ${lvl}%`;
-  };
+  // Процент уровня на главной; подарочный кэшбэк на день рождения — отдельной плашкой, а не вместо него (решение 03.12.2026)
+  const levelCashback = () => (LIVE && S.live && S.live.lvlcb) || cur().cb;
+  const bdayActive = () => !!(LIVE && S.live && S.live.bday && S.live.bdayUntil);
+  const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const ddmm = d => String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0');
+  // «с 08.12 по 12.12» — ближайший (или идущий) период по дню рождения клиента
+  function bdayDates() {
+    const b = S.user && S.user.birthday;
+    if (!b) return '';
+    const day = 864e5, now = new Date(); now.setHours(0, 0, 0, 0);
+    for (const y of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+      let bd = new Date(y, +b.slice(5, 7) - 1, +b.slice(8, 10));
+      if (bd.getMonth() !== +b.slice(5, 7) - 1) bd = new Date(y, 2, 1);        // 29 февраля в невисокосный год
+      const end = new Date(bd.getTime() + BIRTHDAY.days * day);
+      if (end >= now) return BIRTHDAY.days ? `с ${ddmm(new Date(bd.getTime() - BIRTHDAY.days * day))} по ${ddmm(end)}` : ddmm(bd);
+    }
+    return '';
+  }
+  // День рождения — день и месяц, без года (на сервер уходит 2000-ММ-ДД); поле необязательное
+  function bdayField(u, locked) {
+    const b = u.birthday || '', d = b ? +b.slice(8, 10) : 0, m = b ? +b.slice(5, 7) : 0;
+    const opts = (n, sel, label) => `<option value="">${label}</option>` + Array.from({ length: n }, (_, i) => i + 1)
+      .map(i => `<option value="${i}" ${i === sel ? 'selected' : ''}>${label === 'Месяц' ? MONTHS[i - 1] : i}</option>`).join('');
+    return `<div class="field"><label>День рождения (необязательно)</label>
+      <div style="display:flex;gap:8px"><select class="input" id="bdD" style="flex:1" ${locked ? 'disabled' : ''}>${opts(31, d, 'День')}</select>
+      <select class="input" id="bdM" style="flex:2" ${locked ? 'disabled' : ''}>${opts(12, m, 'Месяц')}</select></div>
+      <p class="muted small" style="margin:6px 2px 0">${locked ? 'Дата указывается один раз. Ошиблись — напишите в «Книгу жалоб и предложений», владелец исправит.'
+        : BIRTHDAY.enabled ? `🎁 Укажите дату рождения и получите ${BIRTHDAY.cashback}% бонусами в неделю дня рождения.` : ''}</p></div>`;
+  }
+  // '2000-ММ-ДД', '' (не указан) или null (выбрали только день или только месяц, либо 31 апреля)
+  function bdayValue() {
+    const d = +($('#bdD') || {}).value || 0, m = +($('#bdM') || {}).value || 0;
+    if (!d && !m) return '';
+    if (!d || !m || d > new Date(2000, m, 0).getDate()) return null;
+    return `2000-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
   let toastTimer;
   function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -279,7 +308,7 @@
       <h1>Расскажите о себе</h1>
       <p class="lead">Чтобы поздравлять с днём рождения и присылать подходящие акции.</p>
       <div class="field"><label>Имя (необязательно)</label><input class="input" id="nm" value="${esc(u.name || '')}" placeholder="Как к вам обращаться"></div>
-      <div class="field"><label>Дата рождения</label><input class="input" id="bd" type="date" value="${u.birthday || ''}"></div>
+      ${bdayField(u, false)}
       <div class="field"><label>Пол</label><div class="seg" id="sx">
         <button class="${u.gender === 'f' ? 'on' : ''}" onclick="A.pickSex('f')">Женский</button>
         <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
@@ -294,7 +323,7 @@
 
   const SLIDES = [
     { art: '🤝', t: 'Один клуб на два места', d: 'Покупайте в WeDrink и DearBox — бонусы и уровень общие.' },
-    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: от 6% до 10%. Уровень не сгорает со временем, бонусы не сгорают.' },
+    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: чем выше уровень, тем больше % бонусами с каждой покупки. Бонусы не сгорают.' },
     { art: '🎁', t: 'Сундуки и персонажи', d: 'На каждом уровне — сундук: новый персонаж в коллекцию и подарок.' },
   ];
   let slide = 0;
@@ -328,13 +357,15 @@
         <div class="lvl">Уровень ${c.n} · ${esc(c.name)}</div>
         ${LIVE && S.live && S.live.boost ? `<div class="lvl" style="background:rgba(255,197,49,.92);color:var(--ink);margin-top:6px;max-width:calc(100% - 118px)">🚀 Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
-        <div class="cap">1 бонус = 1 ₸ · можно оплатить до 100% покупки</div>
+        <div class="cap">1 бонус = 1 ₸ · бонусами можно оплатить до ${MAX_BONUS}% покупки</div>
         <div class="row">
-          <div class="pill"><b>${cashbackNow()}%</b><span>${cashbackWhy()}</span></div>
+          <div class="pill"><b>${levelCashback()}%</b><span>бонусами с каждой покупки</span></div>
           <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до уровня ${n.n} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
         </div>
         <button class="qrbtn" onclick="A.showQR()">📲 Показать QR на кассе</button>
       </div>
+      ${bdayActive() ? `<div class="card next" style="margin-top:12px;background:#FFE3EA"><div class="chest" style="background:#fff">🎂</div>
+        <div><b>Подарочный кэшбэк ${BIRTHDAY.cashback}% до ${isoDay(S.live.bdayUntil)}</b><p>В честь дня рождения — на все покупки в WeDrink и DearBox.</p></div></div>` : ''}
 
       ${n ? `<h2>${ready ? 'Сундук готов!' : 'Следующий сундук'}</h2>
       <div class="card next tappable" onclick="${ready ? 'A.openChest()' : "A.go('collection')"}">
@@ -359,9 +390,10 @@
 
       ${BIRTHDAY.enabled || PROMOS.length ? '<h2>Акции</h2>' : ''}
       ${BIRTHDAY.enabled ? `<div class="card next"><div class="chest" style="background:#FFE3EA">🎂</div>
-        <div><b>${BIRTHDAY.days ? 'Дни' : 'День'} рождения${LIVE && S.live && S.live.bday ? ' — уже действует!' : ''}</b>
-        <p>${LIVE && S.live && S.live.bday && S.live.bdayUntil ? `Кэшбэк ${BIRTHDAY.cashback}% до ${isoDay(S.live.bdayUntil)} включительно.`
-          : `Кэшбэк ${BIRTHDAY.cashback}% ${bdayPeriod()}.`}${S.user && S.user.birthday ? '' : ' Укажите дату рождения в профиле.'}</p></div></div>` : ''}
+        <div style="flex:1"><b>Подарочный кэшбэк на день рождения</b>
+        <p>${S.user && S.user.birthday ? `${bdayActive() ? 'Временный кэшбэк' : 'Кэшбэк'} ${BIRTHDAY.cashback}% на ваш день рождения ${bdayDates()}.`
+          : `Укажите дату рождения и получите ${BIRTHDAY.cashback}% бонусами ${bdayPeriod()}.`}</p>
+        ${S.user && S.user.birthday ? '' : `<button class="btn main" style="margin-top:10px;padding:11px" onclick="A.go('edit')">Указать день рождения</button>`}</div></div>` : ''}
       ${PROMOS.map(pr => `<div class="card next" style="margin-top:10px"><div class="chest" style="background:#FFF3D6">${esc(pr.emoji)}</div>
         <div><b>${esc(pr.title)}</b><p>${esc(pr.text)}</p></div></div>`).join('')}
       <div style="height:8px"></div>
@@ -398,9 +430,9 @@
     for (const b of ['wd', 'db']) for (const [c, items] of MENU[b]) for (const i of items) if (i[0] === name) return { i, b, c };
   }
 
-  // ---------- Персонажи ----------
+  // ---------- Уровни (раньше «Персонажи»; решение владельца 03.12.2026) ----------
   V.collection = () => `
-    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Персонажи</div></div>
+    <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Уровни</div></div>
     <div class="pad">
       <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Новый персонаж — в сундуке следующего уровня.</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
@@ -408,7 +440,7 @@
         : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
       <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
-      <p class="muted small" style="margin:10px 4px">Уровень зависит от суммы всех покупок в WeDrink и DearBox и не понижается со временем (только если покупку вернули).</p>
+      <p class="muted small" style="margin:10px 4px">Уровень зависит от суммы ваших покупок в WeDrink и DearBox. Если покупку вернули, уровень пересчитывается.</p>
     </div>`;
 
   // ---------- История ----------
@@ -500,8 +532,7 @@
     <div class="pad">
       <div class="field"><label>Имя</label><input class="input" id="nm" value="${esc(u.name || '')}" placeholder="Как к вам обращаться"></div>
       <div class="field"><label>Телефон</label><input class="input" value="${A.prettyPhone(u.phone || '')}" disabled></div>
-      <div class="field"><label>Дата рождения</label><input class="input" id="bd" type="date" value="${esc(u.birthday || '')}" ${u.birthday && LIVE ? 'disabled' : ''}>
-        ${u.birthday && LIVE ? '<p class="muted small" style="margin:6px 2px 0">Дата указывается один раз. Ошиблись — напишите в «Книгу жалоб и предложений», владелец исправит.</p>' : ''}</div>
+      ${bdayField(u, !!(u.birthday && LIVE))}
       <div class="field"><label>Пол</label><div class="seg" id="sx">
         <button class="${u.gender === 'f' ? 'on' : ''}" onclick="A.pickSex('f')">Женский</button>
         <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
@@ -546,9 +577,9 @@
   V.rules = () => `${bar('Правила клуба', S.user ? 'profile' : 'welcome')}
     <div class="pad doc"><div class="card">
       <h3 style="margin-top:0">Клуб и бренды</h3><p>Клуб общий для WeDrink и DearBox: один аккаунт, один бонусный баланс и один уровень.</p>
-      <h3>Бонусы</h3><ul><li>1 бонус = 1 тенге.</li><li>Кэшбэк начисляется на часть покупки, оплаченную деньгами.</li><li>Бонусами можно оплатить до 100% покупки.</li><li>Бонусы не сгорают и действуют в обоих брендах.</li></ul>
+      <h3>Бонусы</h3><ul><li>1 бонус = 1 тенге.</li><li>Кэшбэк начисляется на часть покупки, оплаченную деньгами.</li><li>Бонусами можно оплатить до ${MAX_BONUS}% покупки.</li><li>Бонусы не сгорают и действуют в обоих брендах.</li></ul>
       <h3>Уровни</h3><ul>${LEVELS.map(l => `<li>Уровень ${l.n} — от ${fmt(l.from)} ₸ покупок: кэшбэк ${l.cb}%</li>`).join('')}</ul>
-      <p>Уровень зависит от общей суммы покупок за всё время и не понижается со временем. Если покупку вернули, уровень пересчитывается по оставшимся покупкам, а невыданный подарок отменённого уровня отменяется.</p>
+      <p>Уровень зависит от суммы ваших покупок в WeDrink и DearBox. Если покупку вернули, уровень пересчитывается по оставшимся покупкам, а невыданный подарок отменённого уровня отменяется.</p>
       <h3>Сундуки и подарки</h3><p>При переходе на новый уровень вы получаете сундук: новый персонаж, новый кэшбэк и подарок. Срок действия подарка указан в разделе «Мои подарки».</p>
       <h3>Приглашения</h3><p>За друга, который зарегистрировался по вашей ссылке и сделал первую покупку, начисляется ${REFERRAL_BONUS} бонусов.</p>
       <h3>Данные</h3><p>Мы храним номер телефона, дату рождения и пол, чтобы начислять бонусы и присылать персональные акции. Данные не передаются третьим лицам.</p>
@@ -733,18 +764,19 @@
     },
     pickSex(s) { document.querySelectorAll('#sx button').forEach((b, i) => b.classList.toggle('on', (i === 0 ? 'f' : 'm') === s)); A._sex = s; },
     saveSetup() {
-      const bd = $('#bd').value, sx = A._sex || (S.user && S.user.gender);
-      if (!bd || !sx) { $('#err').textContent = 'Укажите дату рождения и пол — за это начислим бонусы'; return; }
+      const bd = bdayValue(), sx = A._sex || (S.user && S.user.gender);
+      if (bd === null) { $('#err').textContent = 'Выберите и день, и месяц рождения — или оставьте оба поля пустыми'; return; }
+      if (!sx) { $('#err').textContent = 'Укажите пол — за это начислим бонусы'; return; }
       if (LIVE) {
         const ref = ($('#refc') ? $('#refc').value : '').trim().toUpperCase();
-        api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday: bd, gender: sx } })
+        api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday: bd || null, gender: sx } })
           // Код друга: «уже приглашён по ссылке» (409) — не ошибка, просто идём дальше
           .then(() => ref ? api('/me/referral', { method: 'POST', body: { code: ref } }).catch(e => { if (!/один раз/.test(e.message)) throw e; }) : null)
           .then(() => { store.set('club:ref', ''); return sync(); }).then(() => go('onboarding'))
           .catch(e => { $('#err').textContent = e.message; });
         return;
       }
-      Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bd, gender: sx });
+      Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bd || '', gender: sx });
       S.profileDone = true; S.balance += WELCOME_BONUS;
       S.events.push({ e: '🎉', text: `Приветственные +${WELCOME_BONUS} бонусов за профиль`, at: now() });
       save(); go('onboarding');
@@ -843,13 +875,14 @@
     },
     saveEdit() {
       if (LIVE) {
-        const birthday = $('#bd').value || S.user.birthday, gender = A._sex || S.user.gender;
-        if (!birthday || !gender) { toast('Укажите дату рождения и пол'); return; }
-        api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday, gender } })
+        const bd = bdayValue(), gender = A._sex || S.user.gender;
+        if (bd === null) { toast('Выберите и день, и месяц рождения'); return; }
+        if (!gender) { toast('Укажите пол'); return; }
+        api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday: S.user.birthday || bd || null, gender } })   // уже указанную дату не трогаем (у старых клиентов — с годом)
           .then(sync).then(() => { toast('Сохранено'); back('profile'); }).catch(e => toast(e.message));
         return;
       }
-      Object.assign(S.user, { name: $('#nm').value.trim(), birthday: $('#bd').value || S.user.birthday, gender: A._sex || S.user.gender });
+      Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bdayValue() || S.user.birthday, gender: A._sex || S.user.gender });
       save(); toast('Сохранено'); back('profile');
     },
     linkTg() {
@@ -932,7 +965,7 @@
   }
 
   // ---------- Маршруты ----------
-  const TABS = [['home', '🏠', 'Главная'], ['menu', '🧋', 'Меню'], ['collection', '🐣', 'Персонажи'], ['history', '🧾', 'История'], ['profile', '👤', 'Профиль']];
+  const TABS = [['home', '🏠', 'Главная'], ['menu', '🧋', 'Меню'], ['collection', '⭐', 'Уровни'], ['history', '🧾', 'История'], ['profile', '👤', 'Профиль']];
   const PUBLIC = ['welcome', 'phone', 'otp', 'rules', 'login'];
   function render() {
     let [route, arg] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');

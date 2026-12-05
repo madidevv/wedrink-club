@@ -176,7 +176,7 @@
         <div class="r"><div class="grow">Баланс</div><b>${fmt(c.balance)} бонусов</b></div>
         <div class="r"><div class="grow">Уровень / кэшбэк</div><b>${c.level.n} · ${c.cashback}%</b></div>
         <div class="r"><div class="grow">Покупок на сумму</div><b>${fmt(c.spent)} ₸</b></div>
-        <div class="r tappable" onclick="Adm.birthday('${Staff.arg(c.phone)}','${Staff.arg(c.birthday || '')}')"><div class="grow">День рождения<div class="w">клиент указывает её один раз — нажмите, чтобы исправить</div></div><b>${c.birthday ? esc(c.birthday.split('-').reverse().join('.')) : '—'}</b></div>
+        <div class="r tappable" onclick="Adm.birthday('${Staff.arg(c.phone)}','${Staff.arg(c.birthday || '')}')"><div class="grow">День рождения<div class="w">клиент указывает её один раз — нажмите, чтобы исправить</div></div><b>${c.birthday ? esc(c.birthday.startsWith('2000-') ? c.birthday.slice(8, 10) + '.' + c.birthday.slice(5, 7) : c.birthday.split('-').reverse().join('.')) : '—'}</b></div>
         <div class="r"><div class="grow">Активных подарков</div><b>${c.active_gifts}</b></div></div>
       <h2>Покупки</h2><div class="list">${buys.length ? buys.map(purchaseRow).join('') : '<div class="empty">Покупок пока нет</div>'}</div>
       <button class="btn ghost" style="margin-top:12px" onclick="Staff.close();Adm.chat(${c.id},'${Staff.arg(c.name || '+7' + c.phone)}')">💬 Написать клиенту</button>

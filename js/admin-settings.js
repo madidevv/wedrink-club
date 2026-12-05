@@ -118,9 +118,10 @@
           <div class="grow">${l.n}. ${esc(l.name)}
           <div class="w">от ${fmt(l.from)} ₸ · подарок: ${esc(l.gift.e)} ${esc(l.gift.title)}</div></div><b>${l.cb}%</b></div>`).join('')}</div>`, edit('AdmSet.levels()'))}
       ${card('Бонусы', `<div class="list"><div class="r"><div class="grow">За заполненный профиль</div><b>${fmt(S.welcome_bonus)}</b></div>
-          <div class="r"><div class="grow">За друга<div class="w">после его первой покупки</div></div><b>${fmt(S.referral_bonus)}</b></div></div>`, edit('AdmSet.bonuses()'))}
+          <div class="r"><div class="grow">За друга<div class="w">после его первой покупки</div></div><b>${fmt(S.referral_bonus)}</b></div>
+          <div class="r"><div class="grow">Оплата бонусами<div class="w">не больше этой доли чека</div></div><b>${S.max_bonus_percent ?? 50}%</b></div></div>`, edit('AdmSet.bonuses()'))}
       ${card('Неделя дня рождения', `<p class="muted small" style="margin-top:8px">${b.enabled
-          ? `Кэшбэк ${b.cashback}% за ${b.days} дн. до и после дня рождения клиента (если он выше кэшбэка уровня). Начисляется автоматически.`
+          ? `Подарочный кэшбэк ${b.cashback}% за ${b.days} дн. до и после дня рождения клиента (если он выше кэшбэка уровня). Начисляется автоматически. Напоминания: за 5 дней до начала, в первый день и в сам день рождения.`
           : 'Выключено.'}</p>`, edit('AdmSet.birthday()'))}
       ${card('Челленджи', `<div class="list">${CH.length ? CH.map(ch => { const [st, color] = status(ch); return `<div class="r tappable" onclick="AdmSet.challenge(${ch.id})">
           <div class="grow">${esc(ch.emoji)} ${esc(ch.title)}<div class="w">${day(ch.starts_on)} — ${day(ch.ends_on)} · выполнили ${fmt(ch.completed)} ·
@@ -198,9 +199,10 @@
     },
     bonuses() {
       modal(`<h3>Бонусы</h3>${lbl('За заполненный профиль (один раз)')}${inp('wB', S.welcome_bonus, 'number')}
-        ${lbl('Пригласившему — после первой покупки друга')}${inp('rB', S.referral_bonus, 'number')}${err()}${saveBtn('AdmSet.saveBonuses()')}`);
+        ${lbl('Пригласившему — после первой покупки друга')}${inp('rB', S.referral_bonus, 'number')}
+        ${lbl('Бонусами можно оплатить не больше, % чека')}${inp('mB', S.max_bonus_percent ?? 50, 'number')}${err()}${saveBtn('AdmSet.saveBonuses()')}`);
     },
-    async saveBonuses() { await save({ welcome_bonus: num('wB'), referral_bonus: num('rB') }); },
+    async saveBonuses() { await save({ welcome_bonus: num('wB'), referral_bonus: num('rB'), max_bonus_percent: num('mB') }); },
     birthday() {
       const b = S.birthday;
       modal(`<h3>Неделя дня рождения</h3><p>Клиенту с днём рождения в профиле кэшбэк повышается автоматически.</p>
