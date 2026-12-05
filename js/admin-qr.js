@@ -15,7 +15,7 @@
     ['table_db', 'Наклейки на столах · DearBox'],
     ['flyer', 'Листовки'],
   ];
-  let cfg = null, tag = PRESETS[0][0], target = 'tg';
+  let cfg = null, tag = PRESETS[0][0], target = 'tg', style = 'poster';
 
   const clean = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
   const siteUrl = () => new URL('./', location.href).href;            // приложение клиента рядом с админкой
@@ -30,7 +30,30 @@
     c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
   const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 
+  // ---------- Плакат клуба (дизайн владельца, img/poster-invite.webp 1122×1402): подменяем только QR ----------
+  // Место QR на картинке — тёмные модули внутри белой карточки (измерено по файлу); холст вдвое больше — QR чёткий для печати
+  const TPL = { src: 'img/poster-invite.webp', w: 1122, h: 1402, qr: [284, 968, 333, 332] }, K = 2;
+  async function drawPoster(canvas) {
+    const c = canvas.getContext('2d'), img = await loadImg(TPL.src);
+    canvas.width = TPL.w * K; canvas.height = TPL.h * K;
+    if (!img) { c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.fillStyle = '#1F1B16';
+      c.font = `500 40px ${FONT}`; c.fillText('Не удалось загрузить плакат — выберите «Карта уровня»', 60, 120); return; }
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const [qx, qy, qw, qh] = TPL.qr.map(v => v * K), pad = 10 * K;
+    c.fillStyle = '#fff'; c.fillRect(qx - pad, qy - pad, qw + pad * 2, qh + pad * 2);        // старый QR закрываем белым
+    const qr = qrcode(0, 'M'); qr.addData(link()); qr.make();
+    const N = qr.getModuleCount(), cell = Math.floor(Math.min(qw, qh) / N), size = cell * N;
+    const ox = qx + Math.round((qw - size) / 2), oy = qy + Math.round((qh - size) / 2);
+    c.fillStyle = '#111';
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (qr.isDark(y, x)) c.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+    // метка мелко под кодом — чтобы сотрудники не перепутали плакаты разных точек
+    c.font = `500 ${11 * K}px ${FONT}`; c.fillStyle = '#9A9A9A'; c.textAlign = 'center';
+    c.fillText(tag, qx + qw / 2, qy + qh + 13 * K); c.textAlign = 'left';
+  }
+
   async function draw(canvas) {
+    if (style === 'poster') return drawPoster(canvas);
     const c = canvas.getContext('2d');
     canvas.width = W; canvas.height = H;
     c.fillStyle = '#F7F4EE'; c.fillRect(0, 0, W, H);
@@ -85,6 +108,7 @@
 
   async function render() {
     $('#qrLink').value = link();
+    $('#qrNote').textContent = style === 'poster' && target !== 'tg' ? 'На плакате написано «откройте клуб в Telegram» — для ссылки на сайт лучше «Карта в цвет клуба».' : '';
     await draw($('#qrCanvas'));
     $('#qrImg').src = $('#qrCanvas').toDataURL('image/png');
   }
@@ -100,17 +124,22 @@
         <label class="lbl">Куда ведёт</label><select class="mini" id="qrTarget" onchange="AdmQR.target(this.value)">
           <option value="tg" ${target === 'tg' ? 'selected' : ''}>Бот в Telegram (вход в один шаг) — рекомендуется</option>
           <option value="site" ${target === 'site' ? 'selected' : ''}>Сайт приложения</option></select>
+        <label class="lbl">Оформление</label><select class="mini" id="qrStyle" onchange="AdmQR.style(this.value)">
+          <option value="poster" ${style === 'poster' ? 'selected' : ''}>Плакат клуба (ваш дизайн)</option>
+          <option value="card" ${style === 'card' ? 'selected' : ''}>Карта в цвет клуба</option></select>
+        <p class="muted small" id="qrNote" style="margin:4px 0 0"></p>
         <label class="lbl">Ссылка</label><div style="display:flex;gap:8px"><input class="mini" id="qrLink" readonly>
           <button class="chipbtn" onclick="AdmQR.copy()">Копировать</button></div>
         <canvas id="qrCanvas" style="display:none"></canvas>
         <img id="qrImg" alt="Плакат с QR" style="width:100%;margin-top:12px;border-radius:16px;display:block">
-        <p class="muted small" style="margin-top:6px">На телефоне: долгое нажатие на картинку → «Сохранить». Размер 1200×1600 — для печати A6/A5.</p>
+        <p class="muted small" style="margin-top:6px">На телефоне: долгое нажатие на картинку → «Сохранить». Готовая картинка — для печати A6/A5 и для сторис.</p>
         <button class="btn main" style="margin-top:8px" onclick="AdmQR.download()">Скачать плакат</button>`);
       await render();
     },
     preset(v) { if (!v) { $('#qrTag').focus(); return; } tag = v; $('#qrTag').value = v; render(); },
     tag(v) { const t = clean(v); if ($('#qrTag').value !== t) $('#qrTag').value = t; if (t) { tag = t; render(); } },
     target(v) { target = v; render(); },
+    style(v) { style = v; render(); },
     copy() { navigator.clipboard ? navigator.clipboard.writeText(link()).then(() => toast('Ссылка скопирована'), () => toast(link())) : toast(link()); },
     download() {
       const a = document.createElement('a'); a.href = $('#qrCanvas').toDataURL('image/png'); a.download = `bubble-club-${tag}.png`;
