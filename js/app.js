@@ -197,9 +197,9 @@
     S.spent = 16400; S.balance = 1240; S.opened = 2;
     S.hist = [
       { brand: 'wd', place: 'WeDrink', at: '26.11 18:42', sum: 1800, plus: 126, minus: 0 },
-      { brand: 'db', place: 'DearBox · Назарбаева 180', at: '22.11 13:10', sum: 2400, plus: 168, minus: 0 },
+      { brand: 'db', place: 'DearBox · ТРЦ «Рио»', at: '22.11 13:10', sum: 2400, plus: 168, minus: 0 },
       { brand: 'wd', place: 'WeDrink', at: '18.11 19:05', sum: 1500, plus: 0, minus: 500 },
-      { brand: 'db', place: 'DearBox · Назарбаева 180', at: '09.11 16:30', sum: 3200, plus: 224, minus: 0 },
+      { brand: 'db', place: 'DearBox · ТРЦ «Рио»', at: '09.11 16:30', sum: 3200, plus: 224, minus: 0 },
     ];
     S.events = [
       { e: '⬆️', text: 'Новый уровень 2 — Пингвин', at: '02.10' },
@@ -930,7 +930,7 @@
       const amount = brand === 'wd' ? 4000 : 3500, c = cur(), bonus = Math.round(amount * c.cb / 100);
       const wasReady = chestReady();
       S.spent += amount; S.balance += bonus;
-      S.hist.unshift({ brand, place: brand === 'wd' ? 'WeDrink' : 'DearBox · Назарбаева 180', at: now(), sum: amount, plus: bonus, minus: 0 });
+      S.hist.unshift({ brand, place: brand === 'wd' ? 'WeDrink' : 'DearBox · ТРЦ «Рио»', at: now(), sum: amount, plus: bonus, minus: 0 });
       S.events.push({ e: '💰', text: `Начислено +${bonus} бонусов (${brand === 'wd' ? 'WeDrink' : 'DearBox'})`, at: now() });
       S.ch.visits3 = Math.min((S.ch.visits3 || 0) + 1, 3);
       if (brand === 'db' || (S.hist.some(h => h.brand === 'wd') && S.hist.some(h => h.brand === 'db'))) S.ch.both = 2;
@@ -1017,10 +1017,13 @@
       else toast(url);
     },
     contacts() {
-      modal(`<h3>Контакты</h3><div class="list" style="margin-top:8px">
-        <div class="r"><div class="ic">${dot('wd')}</div><div class="grow"><b>WeDrink</b><div class="w">Мороженое, чай и кофе</div></div><a class="link" href="tel:+77272569999">Позвонить</a></div>
-        <div class="r"><div class="ic">${dot('db')}</div><div class="grow"><b>DearBox</b><div class="w">Пр. Назарбаева, 180, Уральск · 11:00–23:00</div></div><a class="link" href="tel:+77058044443">Позвонить</a></div>
-      </div>`);
+      // Обе точки рядом: ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж (Уральск)
+      modal(`<h3>Контакты</h3><p>Оба заведения рядом — ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж, Уральск</p>
+        <div class="list" style="margin-top:8px">
+        <div class="r"><div class="ic">${dot('wd')}</div><div class="grow"><b>WeDrink</b><div class="w">Bubble tea, мороженое</div></div><a class="link" href="tel:+77272569999">Позвонить</a></div>
+        <div class="r"><div class="ic">${dot('db')}</div><div class="grow"><b>DearBox</b><div class="w">Тайский чай, кофе</div></div><a class="link" href="tel:+77058044443">Позвонить</a></div>
+      </div>
+      <a class="btn ghost" style="margin-top:12px;text-decoration:none" href="https://2gis.kz/uralsk/search/${encodeURIComponent('ТРЦ Рио Сакена Жунусова 7/1')}" target="_blank" rel="noopener">Открыть на карте 2ГИС</a>`);
     },
     install() {
       if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(c => { deferredPrompt = null; if (c.outcome === 'accepted') A.hideInstall(); }); }

@@ -6,8 +6,9 @@
   const $ = s => document.querySelector(s);
   // Готовые метки: каналы и точки (QR на кассе каждой точки)
   const PRESETS = [
-    ['qr_wd_zhunusova', 'QR на кассе · WeDrink Жунусова 7/1'],
-    ['qr_db_zhunusova', 'QR на кассе · DearBox Жунусова 7/1'],
+    ['qr_wd_zhunusova', 'QR на кассе · WeDrink, ТРЦ «Рио»'],
+    ['qr_db_zhunusova', 'QR на кассе · DearBox, ТРЦ «Рио»'],
+    ['qr_rio', 'Общий плакат · ТРЦ «Рио» (между заведениями)'],
     ['instagram_wd', 'Instagram WeDrink'],
     ['instagram_db', 'Instagram DearBox'],
     ['table_wd', 'Наклейки на столах · WeDrink'],
@@ -53,9 +54,11 @@
     c.fillStyle = '#fff'; c.textBaseline = 'alphabetic';
     c.font = `700 84px ${FONT}`; c.fillText('Bubble Club', X + 250, Y + 160);
     c.font = `500 40px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('WeDrink · DearBox', X + 254, Y + 212);
+    // адрес обеих точек — внизу плаката
+    c.font = `500 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.8)'; c.textAlign = 'right'; c.fillText('ТРЦ «Рио», ул. Сакена Жунусова 7/1, 2 этаж', X + CW - 70, Y + CH - 50); c.textAlign = 'left';
 
     // выгода (из настроек сервера)
-    const lv = (cfg && cfg.levels) || [], top = lv.length ? lv[lv.length - 1].cb : 8, wb = cfg ? cfg.welcome_bonus : 200;
+    const lv = (cfg && cfg.levels) || [], top = lv.length ? lv[lv.length - 1].cb : 8, wb = cfg && cfg.welcome_bonus != null ? cfg.welcome_bonus : 200;
     c.fillStyle = '#fff'; c.font = `700 66px ${FONT}`; c.fillText(`Кэшбэк до ${top}% бонусами`, X + 70, Y + 340);
     if (wb) { c.font = `500 42px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.92)'; c.fillText(`${wb} бонусов на первый напиток в DearBox`, X + 70, Y + 404); }
 
