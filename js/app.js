@@ -502,8 +502,7 @@
         ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`
         : `<div class="slot locked"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
-      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b><img src="${petSrc(l)}" alt="" style="width:24px;height:24px;object-fit:contain;vertical-align:-7px;margin-right:6px">${esc(l.name)}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`
-        + (l.n > 1 ? `<div class="muted small" style="margin:-4px 0 8px 18px">${giftLine(l.gift)}</div>` : '')).join('')}</div>
+      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b><img src="${petSrc(l)}" alt="" style="width:24px;height:24px;object-fit:contain;vertical-align:-7px;margin-right:6px">${esc(l.name)}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span>${l.n > 1 ? `<div class="g">${giftLine(l.gift)}</div>` : ''}</div>`).join('')}</div>
       <p class="muted small" style="margin:10px 4px">Уровень зависит от покупок в WeDrink и DearBox за последние 12 месяцев. Новый уровень держится год:
         ${LEVEL_TERM.renew_visits} ${pokupok(LEVEL_TERM.renew_visits)} за этот год — и он продлится ещё на год, иначе опустится на один уровень. Если покупку вернули, уровень пересчитывается.</p>
     </div>`;

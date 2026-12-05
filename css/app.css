@@ -180,7 +180,8 @@ h2 a { font-size: 14px; font-weight: 500; color: var(--wd-ink); text-decoration:
 .slot.cur { border-color: var(--wd); box-shadow: inset 0 0 0 1px var(--wd); }
 .slot.locked { background: transparent; border-style: dashed; }
 .slot.locked .e, .slot.locked b { color: var(--muted); } .slot.locked .e img { filter: grayscale(1); opacity: .3; }
-.lvls .l { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.lvls .l { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.lvls .l .g { flex-basis: 100%; padding-left: 30px; font-size: 13px; line-height: 1.4; color: var(--muted); }
 .lvls .l:last-child { border: 0; } .lvls .l b { width: 96px; white-space: nowrap; font-weight: 500; }
 .lvls .l span { color: var(--ink-2); font-variant-numeric: tabular-nums; } .lvls .l .c { margin-left: auto; font-weight: 600; color: var(--ink); }
 .lvls .l.cur b, .lvls .l.cur .c { color: var(--wd-ink); }
