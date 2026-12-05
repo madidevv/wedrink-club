@@ -140,6 +140,7 @@
       ${card('Меню', `<p class="muted small" style="margin-top:8px">${S.menu ? 'Меню редактируется здесь.' : 'Сейчас показывается меню из приложения. После первого сохранения оно будет храниться здесь.'}</p>
           <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost" style="margin:0" onclick="AdmSet.menu('wd')">WeDrink</button>
           <button class="btn ghost" style="margin:0" onclick="AdmSet.menu('db')">DearBox</button></div>`, '')}
+      ${card('Ссылки и QR для приглашений', '<p class="muted small" style="margin-top:8px">Своя ссылка и плакат с QR для каждой точки и канала (Instagram, касса, столы). Откуда пришли гости — «Сводка» → «Источники».</p>', `<button class="chipbtn" onclick="AdmQR.open()">Создать</button>`)}
       ${card('Касса Paloma', palomaBody(), '')}
       ${card('Журнал действий', '<p class="muted small" style="margin-top:8px">Кто и когда начислял, делал возвраты, выдавал подарки и менял настройки.</p>', `<button class="chipbtn" onclick="AdmSet.log()">Открыть</button>`)}
       <div style="height:10px"></div>`);
