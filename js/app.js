@@ -165,7 +165,7 @@
   // Картинки: загруженные владельцем (/media/… на сервере клуба), иначе значок уровня img/levels/1..5.webp
   // (бронзовая медаль, серебряная розетка, золотой шестиугольник, бриллиант Platinum, корона Legend)
   const media = u => u && u.startsWith('/media/') ? API_BASE + u : (u || '');
-  const LEVEL_COLORS = ['#B8733A', '#8E99A8', '#D9A11C', '#3E95AD', '#7446D6'];   // Bronze, Silver, Gold, Platinum, Legend
+  const LEVEL_COLORS = ['#B8733A', '#8E99A8', '#D9A11C', '#5E7FA3', '#7E3FB0'];   // Bronze, Silver, Gold, Platinum, Legend
   const lvlColor = l => LEVEL_COLORS[((l ? l.n : 1) - 1) % LEVEL_COLORS.length];
   const petSrc = l => l && l.image ? media(l.image) : 'img/levels/' + (l ? l.n : 1) + '.webp';
   // Карта на главной — в цвет уровня: сплошной, CSS затемняет его, чтобы белый текст читался (.hero, --lvl)
@@ -414,7 +414,7 @@
         <div class="char"><img src="${petSrc(c)}" alt="${esc(c.name)}"></div>
         <div class="lvl">${esc(c.name)} · уровень ${c.n}</div>
         ${LIVE && S.live && S.live.boost ? `<div class="lvl boost">Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
-        <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
+        <div class="bal ${String(Math.abs(Math.round(S.balance))).length >= 6 ? 'd6' : String(Math.abs(Math.round(S.balance))).length === 5 ? 'd5' : ''}">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · бонусами можно оплатить до ${MAX_BONUS}% покупки</div>
         <div class="row">
           <div class="pill"><b>${levelCashback()}%</b><span>бонусами с каждой покупки</span></div>
