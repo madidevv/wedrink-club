@@ -74,6 +74,8 @@
         ${tile('referrals', 'Рефералы', `${fmt(r.converted)} из ${fmt(r.invited)}`, `купили · конверсия ${pct(r.conversion)}`)}
         ${A.birthdays ? tile('birthdays', 'Именинники месяца', fmt(A.birthdays.this_month), `${fmt(A.birthdays.used)} воспользовались · ${pct(A.birthdays.used_share)}`) : ''}
         ${tile('favorites', 'Избранные напитки', A.favorites[0] ? esc(A.favorites[0].item) : '—', A.favorites[0] ? `в избранном у ${fmt(A.favorites[0].count)}` : 'пока пусто')}
+        ${A.sources ? tile('sources', 'Источники', A.sources[0] ? esc(A.sources[0].source) : '—', A.sources[0] ? `${fmt(A.sources[0].customers)} клиентов · метки ссылок` : '') : ''}
+        ${A.hundredth && A.hundredth.enabled ? tile('hundredth', `Каждый ${fmt(A.hundredth.every)}-й`, `${fmt(A.hundredth.members)} участников`, `до подарка ещё ${fmt(A.hundredth.next_in)} · получили ${fmt(A.hundredth.winners.length)}`) : ''}
         ${tile('challenges', 'Челленджи', `${fmt(A.challenges.completed)} выполнили`, `${fmt(A.challenges.participants)} участвуют · +${fmt(A.challenges.bonus_paid)} бонусов`)}
         ${A.receipt_items.available ? tile('items', 'Популярные позиции', esc(A.receipt_items.items[0].name), `${fmt(A.receipt_items.items[0].qty)} шт. за период`)
           : tile('soon', 'Состав чека', 'скоро', 'когда касса начнёт его передавать')}
@@ -85,6 +87,14 @@
   }
 
   const DETAILS = {
+    sources: () => `<h3>Источники</h3><p class="muted small">Метка из ссылки: ?src=instagram_wd на сайт или t.me/бот?start=src_qr_dearbox в Telegram.
+        Запоминается только у новых клиентов.</p><div class="list">
+        ${A.sources.map(x => row(esc(x.source), fmt(x.customers), `новых за период ${fmt(x.new)} · купили ${fmt(x.bought)}`)).join('')}</div>`,
+    hundredth: () => `<h3>Каждый ${fmt(A.hundredth.every)}-й участник</h3><div class="list">
+        ${row('Участников с первой покупкой', fmt(A.hundredth.members))}${row('До следующего подарка', fmt(A.hundredth.next_in))}</div>
+        <div class="muted small" style="margin-top:12px">Получили подарок</div><div class="list">
+        ${A.hundredth.winners.length ? A.hundredth.winners.map(w => row(esc(w.name || 'Без имени'), w.used ? 'выдан' : 'ждёт', `+7 ${esc(w.phone)} · ${Staff.when(w.at)}`)).join('')
+          : '<p class="muted small">Пока никого.</p>'}</div>`,
     clients: () => `<h3>Клиенты</h3><div class="list">
         ${row('Всего в клубе', fmt(A.clients.total))}
         ${row('Новые за период', fmt(A.clients.new))}
@@ -114,7 +124,7 @@
         ${row('Сундуков ждут открытия', fmt(A.levels.chests_waiting), 'уровень достигнут, но сундук не открыт')}</div>`;
     },
     bonuses: () => {
-      const k = A.bonuses.issued_by_kind, names = { cashback: 'Кэшбэк', welcome: 'За профиль', referral: 'За друзей', manual: 'Вручную', gift: 'Подарки', challenge: 'Челленджи' };
+      const k = A.bonuses.issued_by_kind, names = { cashback: 'Кэшбэк', welcome: 'Приветственные', referral: 'За друзей', manual: 'Вручную', gift: 'Подарки', challenge: 'Челленджи' };
       return `<h3>Бонусы</h3><div class="list">
         ${row('Начислено за период', fmt(A.bonuses.issued), pct(A.bonuses.issued_share) + ' от оборота')}
         ${Object.keys(k).map(x => row('— ' + (names[x] || x), fmt(k[x]))).join('')}

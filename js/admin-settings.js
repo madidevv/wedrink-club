@@ -107,6 +107,8 @@
     return ['идёт', 'var(--ok)'];
   }
 
+  const welcomeLabel = () => (S.welcome_mode || 'register') === 'profile' ? 'Приветственные (за заполненный профиль)' : 'Приветственные (при регистрации, только в DearBox)';
+
   function view() {
     const b = S.birthday;
     const card = (title, body, btn) => `<div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -116,13 +118,17 @@
       <p class="muted small" style="margin:2px 4px 0">Изменения сразу действуют для всех клиентов: в приложении и при начислениях на кассе.</p>
       ${card('Уровни и кэшбэк', `<div class="list">${S.levels.map(l => `<div class="r"><img src="${esc(Staff.pet(l))}" alt="" style="width:44px;height:44px;flex:none;object-fit:contain">
           <div class="grow">${l.n}. ${esc(l.name)}
-          <div class="w">от ${fmt(l.from)} ₸ · подарок: ${esc(l.gift.e)} ${esc(l.gift.title)}</div></div><b>${l.cb}%</b></div>`).join('')}</div>`, edit('AdmSet.levels()'))}
-      ${card('Бонусы', `<div class="list"><div class="r"><div class="grow">За заполненный профиль</div><b>${fmt(S.welcome_bonus)}</b></div>
+          <div class="w">от ${fmt(l.from)} ₸ · подарок: ${esc(l.gift.e)} ${esc(l.gift.title)}${l.gift.surprise ? ' (сюрприз)' : ''}</div></div><b>${l.cb}%</b></div>`).join('')}</div>
+          <p class="muted small" style="margin-top:6px">Уровень — по покупкам за 12 месяцев. Держится год; ${(S.level_term || {}).renew_visits || 10} покупок за год — продление, иначе на уровень ниже.</p>`, edit('AdmSet.levels()'))}
+      ${card('Бонусы', `<div class="list"><div class="r"><div class="grow">${welcomeLabel()}</div><b>${fmt(S.welcome_bonus)}</b></div>
           <div class="r"><div class="grow">За друга<div class="w">после его первой покупки</div></div><b>${fmt(S.referral_bonus)}</b></div>
           <div class="r"><div class="grow">Оплата бонусами<div class="w">не больше этой доли чека</div></div><b>${S.max_bonus_percent ?? 50}%</b></div></div>`, edit('AdmSet.bonuses()'))}
       ${card('Неделя дня рождения', `<p class="muted small" style="margin-top:8px">${b.enabled
           ? `Подарочный кэшбэк ${b.cashback}% за ${b.days} дн. до и после дня рождения клиента (если он выше кэшбэка уровня). Начисляется автоматически. Напоминания: за 5 дней до начала, в первый день и в сам день рождения.`
           : 'Выключено.'}</p>`, edit('AdmSet.birthday()'))}
+      ${card('Каждый N-й участник', `<p class="muted small" style="margin-top:8px">${S.hundredth && S.hundredth.enabled
+          ? `Каждый ${S.hundredth.every}-й клиент (по первой покупке) получает подарок: ${esc(S.hundredth.title)}. Вам придёт сообщение в Telegram. Счётчик и победители — в «Аналитике».`
+          : 'Выключено.'}</p>`, edit('AdmSet.hundredth()'))}
       ${card('Челленджи', `<div class="list">${CH.length ? CH.map(ch => { const [st, color] = status(ch); return `<div class="r tappable" onclick="AdmSet.challenge(${ch.id})">
           <div class="grow">${esc(ch.emoji)} ${esc(ch.title)}<div class="w">${day(ch.starts_on)} — ${day(ch.ends_on)} · выполнили ${fmt(ch.completed)} ·
           награда: ${esc(ch.reward_label)}</div></div><b style="color:${color};font-size:13px">${st}</b></div>`; }).join('')
@@ -174,11 +180,13 @@
 
   window.AdmSet = {
     levels() {
-      modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней: под них нарисованы персонажи. Порог — сумма всех покупок клиента. Уровень не понижается со временем — только при возврате покупок.
-        Картинки персонажей постоянные; значок-эмодзи нужен только для текстов — сообщений в Telegram и push.</p>
+      modal(`<h3>Уровни и кэшбэк</h3><p>Ровно 5 уровней. Порог — сумма покупок клиента за последние 12 месяцев. Новый уровень держится год:
+        если за год клиент сделал нужное число покупок — продлевается ещё на год, иначе опускается на один уровень.
+        Без своей картинки показывается медаль цвета уровня; значок-эмодзи нужен для сообщений в Telegram и push.</p>
+        ${lbl('Покупок за год для продления уровня')}${inp('lRV', (S.level_term || {}).renew_visits || 10, 'number', 'min="1" max="365"')}
         ${S.levels.map((l, i) => `<div class="card" style="margin-top:10px;padding:12px">
-          <b>Уровень ${l.n}</b>${lbl('Картинка персонажа')}${imgField('lI' + i, l.image, 'img/pets/' + l.n + '.webp')}
-          <div class="grid2" style="grid-template-columns:1fr 110px">${'<div>' + lbl('Имя персонажа') + inp('lN' + i, l.name) + '</div><div>' + lbl('Значок в сообщениях') + inp('lE' + i, l.e) + '</div>'}
+          <b>Уровень ${l.n}</b>${lbl('Картинка уровня (необязательно)')}${imgField('lI' + i, l.image, Staff.medal(l.n))}
+          <div class="grid2" style="grid-template-columns:1fr 110px">${'<div>' + lbl('Название уровня') + inp('lN' + i, l.name) + '</div><div>' + lbl('Значок в сообщениях') + inp('lE' + i, l.e) + '</div>'}
           ${'<div>' + lbl('Порог, ₸') + inp('lF' + i, l.from, 'number', i === 0 ? 'disabled' : '') + '</div><div>' + lbl('Кэшбэк, %') + inp('lC' + i, l.cb, 'number') + '</div>'}</div>
           ${lbl('Подарок в сундуке')}${inp('lG' + i, l.gift.title)}
           ${lbl('Описание подарка (необязательно)')}<textarea class="mini" id="lGD${i}" maxlength="200" rows="2">${esc(l.gift.description || '')}</textarea>
@@ -187,6 +195,8 @@
           <div class="grid2"><div>${lbl('Действует, дней')}${inp('lGV' + i, l.gift.valid_days || 30, 'number')}</div>
             <div>${lbl('Или бонусы на баланс')}${inp('lGB' + i, giftBonus(l.gift) || '', 'number', 'placeholder="0"')}</div></div>
           <p class="muted small" style="margin:4px 0 0">Бонусы больше 0 — сразу зачисляются при открытии сундука, на кассе выдавать нечего.</p>
+          <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="lGS${i}" ${l.gift.surprise ? 'checked' : ''}>
+            Подарок-сюрприз: клиент не видит, что внутри, пока не откроет сундук</label>
           ${lbl('Картинка подарка (необязательно)')}${imgField('lGI' + i, l.gift.image, '', 56)}</div>`).join('')}
         ${err()}${saveBtn('AdmSet.saveLevels()')}`);
     },
@@ -194,15 +204,26 @@
       const levels = S.levels.map((l, i) => ({ n: i + 1, name: val('lN' + i), e: val('lE' + i), from: i === 0 ? 0 : num('lF' + i), cb: num('lC' + i),
         image: val('lI' + i),
         gift: { title: val('lG' + i), brand: val('lB' + i), e: val('lGE' + i), description: val('lGD' + i),
-          image: val('lGI' + i), valid_days: num('lGV' + i) || 30, bonus: num('lGB' + i) || 0 } }));
-      await save({ levels });
+          image: val('lGI' + i), valid_days: num('lGV' + i) || 30, bonus: num('lGB' + i) || 0, surprise: $('#lGS' + i).checked } }));
+      await save({ levels, level_term: Object.assign({}, S.level_term, { renew_visits: num('lRV') }) });
     },
     bonuses() {
-      modal(`<h3>Бонусы</h3>${lbl('За заполненный профиль (один раз)')}${inp('wB', S.welcome_bonus, 'number')}
+      modal(`<h3>Бонусы</h3>${lbl('Приветственные бонусы')}${inp('wB', S.welcome_bonus, 'number')}
+        ${lbl('Когда начислять')}<select class="mini" id="wM">${[['register', 'При регистрации — только в DearBox'], ['profile', 'За заполненный профиль — в обоих брендах']]
+          .map(([k, t]) => `<option value="${k}" ${k === (S.welcome_mode || 'register') ? 'selected' : ''}>${t}</option>`).join('')}</select>
         ${lbl('Пригласившему — после первой покупки друга')}${inp('rB', S.referral_bonus, 'number')}
         ${lbl('Бонусами можно оплатить не больше, % чека')}${inp('mB', S.max_bonus_percent ?? 50, 'number')}${err()}${saveBtn('AdmSet.saveBonuses()')}`);
     },
-    async saveBonuses() { await save({ welcome_bonus: num('wB'), referral_bonus: num('rB'), max_bonus_percent: num('mB') }); },
+    async saveBonuses() { await save({ welcome_bonus: num('wB'), welcome_mode: val('wM'), referral_bonus: num('rB'), max_bonus_percent: num('mB') }); },
+    hundredth() {
+      const h = S.hundredth || { enabled: true, every: 100, title: '' };
+      modal(`<h3>Каждый N-й участник</h3><p>Считаются клиенты, которые сделали первую покупку. Номер клиенту не показываем — он просто получает подарок, а вам приходит сообщение.</p>
+        <div class="r" style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><b>Включено</b>
+          <button class="switch ${h.enabled ? 'on' : ''}" id="hOn" onclick="this.classList.toggle('on')"></button></div>
+        ${lbl('Каждый N-й')}${inp('hN', h.every, 'number', 'min="2"')}${lbl('Подарок')}${inp('hT', h.title, 'text', 'maxlength="60"')}
+        ${err()}${saveBtn('AdmSet.saveHundredth()')}`);
+    },
+    async saveHundredth() { await save({ hundredth: { enabled: $('#hOn').classList.contains('on'), every: num('hN'), title: val('hT') } }); },
     birthday() {
       const b = S.birthday;
       modal(`<h3>Неделя дня рождения</h3><p>Клиенту с днём рождения в профиле кэшбэк повышается автоматически.</p>

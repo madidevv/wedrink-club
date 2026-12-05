@@ -64,7 +64,8 @@
         <div class="grow"><b>${esc(c.name || 'Клиент клуба')}</b><p>${esc(c.phone)} · уровень ${c.level.n} · кэшбэк <b style="color:var(--wd)">${c.cashback}%</b></p></div>
       </div>
       <div class="card" style="margin-top:10px;text-align:center"><div class="muted small">Бонусы на балансе</div>
-        <div style="font-size:36px;font-weight:900;margin-top:4px">${fmt(c.balance)}</div></div>
+        <div style="font-size:36px;font-weight:900;margin-top:4px">${fmt(c.balance)}</div>
+        ${c.welcome_left ? `<div class="muted small" style="margin-top:4px">из них ${fmt(c.welcome_left)} приветственных — только в DearBox${brand === 'db' ? '' : ` · здесь можно потратить ${fmt(spend())}`}</div>` : ''}</div>
       ${c.gifts && c.gifts.length ? `<div class="card" style="margin-top:10px"><b>🎁 Активные подарки</b>${c.gifts.map(g => `
         <div class="r" style="display:flex;align-items:center;gap:10px;margin-top:10px"><span style="font-size:26px">${esc(g.emoji)}</span>
           <div class="grow">${esc(g.title)}<div class="muted small">${esc(g.brand)} · до ${g.valid_until.split('-').reverse().join('.')}</div></div>
@@ -96,6 +97,8 @@
   // Бонусами можно оплатить не больше max_bonus_percent чека (сервер присылает в карточке клиента; решение 03.12.2026)
   const pct = () => (client && client.max_bonus_percent) || 50;
   const bonusCap = total => Math.floor(total * pct() / 100);
+  // Приветственные бонусы тратятся только в DearBox: в WeDrink доступен баланс без них
+  const spend = () => Math.max(0, client.balance - (brand === 'db' ? 0 : client.welcome_left || 0));
   const num = id => { const el = $(id); return el ? Math.max(0, parseInt((el.value || '').replace(/\D/g, ''), 10) || 0) : 0; };
 
   window.K = {
@@ -106,12 +109,13 @@
       const total = num('#total'), bonus = num('#bonus'), pv = $('#pv');
       if (!total) { pv.textContent = 'Введите сумму чека'; return; }
       if (bonus > total) { pv.textContent = '⚠️ Бонусов больше, чем сумма чека'; return; }
-      if (bonus > client.balance) { pv.textContent = `⚠️ На балансе только ${fmt(client.balance)} бонусов`; return; }
+      if (bonus > spend()) { pv.textContent = spend() < client.balance
+        ? `⚠️ Здесь можно потратить ${fmt(spend())} бонусов: приветственные — только в DearBox` : `⚠️ На балансе только ${fmt(client.balance)} бонусов`; return; }
       if (bonus > bonusCap(total)) { pv.textContent = `⚠️ Бонусами — не больше ${pct()}% чека: до ${fmt(bonusCap(total))}`; return; }
       const money = total - bonus;
       pv.innerHTML = `К оплате деньгами: <b>${fmt(money)} ₸</b><br>Начислится ≈ <b>${fmt(Math.floor(money * client.cashback / 100))}</b> бонусов (${client.cashback}%)`;
     },
-    maxBonus() { $('#bonus').value = Math.max(0, Math.min(client.balance, bonusCap(num('#total')))); K.preview(); },
+    maxBonus() { $('#bonus').value = Math.max(0, Math.min(spend(), bonusCap(num('#total')))); K.preview(); },
     async submit() {
       const check = $('#check').value.trim(), total = num('#total'), bonus = num('#bonus');
       const err = $('#err'); err.textContent = '';
@@ -124,6 +128,8 @@
         modal(`<div style="text-align:center"><div style="font-size:64px">✅</div><h3>Проведено</h3>
           <p>Чек ${esc(check)} · ${fmt(total)} ₸${bonus ? ` · списано ${fmt(bonus)} бонусов` : ''}</p>
           <div class="gift-box" style="background:#E3F5F2">Начислено <b>+${fmt(r.cashback)}</b> бонусов (${r.rate}%)<br>Баланс клиента: <b>${fmt(r.balance)}</b></div>
+          ${r.hundredth ? `<div class="gift-box" style="background:#FFF3D6">🎉 Этот клиент — юбилейный участник клуба! Подарок: <b>${esc(r.hundredth.title)}</b>.
+            Он уже в приложении клиента${r.hundredth.code ? ` (код ${esc(r.hundredth.code)})` : ''} — можно выдать прямо сейчас.</div>` : ''}
           <button class="btn main" style="margin-top:16px" onclick="Staff.close();K.home()">Следующий клиент</button></div>`);
       } catch (e) { err.textContent = e.message; }
     },
@@ -153,7 +159,7 @@
     palPick(i) {
       // Бонусы тратить можно всегда: оплатой в чек, а где Paloma это пока не умеет (bonus_ok = false) — скидкой в Paloma
       const c = palChecks[i], canBonus = client.by_qr, asDiscount = c.bonus_ok === false;
-      const max = Math.max(0, Math.min(client.balance, c.due, c.bonus_max ?? bonusCap(c.total)));   // лимит % чека
+      const max = Math.max(0, Math.min(spend(), c.due, c.bonus_max ?? bonusCap(c.total)));   // лимит % чека
       modal(`<h3>Чек ${esc(c.number || c.id)} · ${fmt(c.total)} ₸</h3>
         <p class="muted small">${esc(c.lines.join(', '))}</p>
         <p>Клиент: <b>${esc(client.name || 'Клиент клуба')}</b> · кэшбэк ${client.cashback}%</p>

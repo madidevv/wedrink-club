@@ -31,7 +31,15 @@
     arg: s => encodeURIComponent(String(s == null ? '' : s)).replace(/['()*!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
     // Картинка: загруженная в админке (/media/… на сервере клуба) или встроенная в сайт
     media: u => u && u.startsWith('/media/') ? Staff.apiBase() + u : (u || ''),
-    pet: l => l && l.image ? Staff.media(l.image) : 'img/pets/' + (l ? l.n : 1) + '.webp',
+    // Картинка уровня: загруженная владельцем или медаль цвета уровня (как в приложении клиента, js/app.js)
+    pet: l => l && l.image ? Staff.media(l.image) : Staff.medal(l ? l.n : 1),
+    medal(n) {
+      const c = ['#B8733A', '#8E99A8', '#D9A11C', '#3E95AD', '#7446D6'][(n - 1) % 5];
+      return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M36 4h20l12 38H48z" fill="#E8505B"/>`
+        + `<path d="M84 4H64L52 42h20z" fill="#3E7BE0"/><circle cx="60" cy="76" r="40" fill="${c}"/>`
+        + `<circle cx="60" cy="76" r="31" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>`
+        + `<text x="60" y="91" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#fff" text-anchor="middle">${n}</text></svg>`);
+    },
     fmt: n => Math.round(n || 0).toLocaleString('ru-RU').replace(/ /g, ' '),
     esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     when(iso) {
@@ -54,7 +62,7 @@
     // Экран входа сотрудника: адрес сервера + ключ. role — 'cashier' (кассир или владелец) или 'owner'
     loginView(title, role) {
       return `<div class="auth">
-        <img class="logo" src="icons/icon-512.png" alt="Клуб WeDrink × DearBox">
+        <img class="logo" src="icons/icon-512.png" alt="Bubble Club">
         <h1>${title}</h1>
         <p class="lead">Введите ключ доступа — его выдаёт владелец. Ключ сохранится на этом устройстве.</p>
         <div class="field"><label>Адрес сервера клуба</label><input class="input" id="apiUrl" placeholder="https://api.…" value="${Staff.esc(Staff.apiBase())}"></div>

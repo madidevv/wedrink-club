@@ -1,18 +1,20 @@
-/* Клуб WeDrink × DearBox — клиентское PWA (прототип без сервера).
+/* Bubble Club — клиентское PWA (прототип без сервера).
    Данные хранятся на телефоне (localStorage); в рабочей версии они придут с сервера. */
 (function () {
   'use strict';
 
   // ---------- Настройки клуба: в демо — эти, при работе с сервером — из админки (/config) ----------
   let LEVELS = [
-    { n: 1, from: 0,      cb: 6,  name: 'Цыплёнок', e: '🐥', gift: { title: 'Топпинг в подарок', brand: 'WeDrink', e: '🧋' } },
-    { n: 2, from: 5000,   cb: 7,  name: 'Пингвин',  e: '🐧', gift: { title: 'Мороженое в рожке', brand: 'WeDrink', e: '🍦' } },
-    { n: 3, from: 20000,  cb: 8,  name: 'Лисёнок',  e: '🦊', gift: { title: 'Тайский чай в подарок', brand: 'DearBox', e: '🧋' } },
-    { n: 4, from: 50000,  cb: 9,  name: 'Панда',    e: '🐼', gift: { title: 'Любой напиток M', brand: 'WeDrink и DearBox', e: '🥤' } },
-    { n: 5, from: 100000, cb: 10, name: 'Единорог', e: '🦄', gift: { title: '1 000 бонусов', brand: 'WeDrink и DearBox', e: '💎' } },
+    { n: 1, from: 0,      cb: 4, name: 'Bronze',   e: '🥉', gift: { title: 'Без подарка', brand: 'DearBox', e: '🎁' } },
+    { n: 2, from: 5000,   cb: 5, name: 'Silver',   e: '🥈', gift: { title: 'Топпинг в подарок', brand: 'DearBox', e: '🧋' } },
+    { n: 3, from: 30000,  cb: 6, name: 'Gold',     e: '🥇', gift: { title: 'Напиток до 1 000 ₸', brand: 'DearBox', e: '🥤' } },
+    { n: 4, from: 70000,  cb: 7, name: 'Platinum', e: '💠', gift: { title: 'Подарок-сюрприз', brand: 'DearBox', e: '🎁', surprise: true } },
+    { n: 5, from: 150000, cb: 8, name: 'Legend',   e: '👑', gift: { title: 'Подарок-сюрприз', brand: 'DearBox', e: '🎁', surprise: true } },
   ];
-  let WELCOME_BONUS = 300;     // за заполненный профиль
-  let REFERRAL_BONUS = 500;    // пригласившему, после первой покупки друга
+  let WELCOME_BONUS = 200;     // приветственные: при регистрации, только в DearBox (решение 03.12.2026)
+  let WELCOME_MODE = 'register';   // 'profile' — прежнее правило: за заполненный профиль
+  let LEVEL_TERM = { months: 12, renew_visits: 10 };   // уровень держится год; столько покупок за год — продление
+  let REFERRAL_BONUS = 200;    // пригласившему, после первой покупки друга
   let PROMOS = [], BIRTHDAY = { enabled: true, cashback: 15, days: 7 };
   let MAX_BONUS = 50;          // бонусами можно оплатить не больше этой доли чека, % (настройка владельца)
   const CHALLENGES = [
@@ -35,6 +37,7 @@
     if (/^#tgWebApp/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#/home');
     const sp = TG.initDataUnsafe && TG.initDataUnsafe.start_param;
     if (sp && /^FR\d{6}$/i.test(sp)) store.set('club:ref', sp.toUpperCase());
+    if (sp && /^src_[\w-]{1,40}$/i.test(sp)) store.set('club:src', sp.slice(4));
     try {
       TG.ready(); TG.expand();
       TG.setHeaderColor('#FFF6EC'); TG.setBackgroundColor('#FFF6EC');
@@ -43,6 +46,10 @@
   }
   const refFromLink = new URLSearchParams(location.search).get('ref');
   if (refFromLink) store.set('club:ref', refFromLink.slice(0, 16));
+  // Метка источника (откуда пришёл клиент): запоминаем до входа, сервер сохраняет её только новым клиентам
+  const srcFromLink = new URLSearchParams(location.search).get('src');
+  if (srcFromLink && /^[\w-]{1,40}$/.test(srcFromLink)) store.set('club:src', srcFromLink);
+  const authBody = extra => Object.assign({ ref: store.get('club:ref'), src: store.get('club:src') }, extra || {});
 
   async function api(path, opts = {}) {
     let res;
@@ -73,6 +80,7 @@
     S.profileDone = me.profile_done; S.balance = me.balance; S.spent = me.spent; S.opened = me.opened_level;
     S.live = { cashback: me.cashback, chest: me.chest_ready, left: me.left_to_next, code: me.client_code, ref: me.ref_code,
       bday: me.birthday_cashback || 0, bdayUntil: me.birthday_until || null, boost: me.boost || null, lvlcb: me.cashback_level || 0,
+      welcomeLeft: me.welcome_left || 0, levelUntil: me.level_until || null, renewLeft: me.renew_left || 0, renewVisits: me.renew_visits || 0,
       challenges: challengesLive };
     // история — по журналу бонусов: покупки и все прочие начисления (профиль, друг, челлендж, подарок, от клуба)
     S.hist = hist.map(h => h.type === 'bonus'
@@ -93,7 +101,7 @@
   const typing = () => { const el = document.activeElement; return !!el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !!el.value; };
   function refresh() { if (LIVE && session) sync().then(() => { if (!typing()) render(); }).catch(e => toast(e.message)); }
   async function afterLogin(token) {
-    session = token; store.set('club:session', token); store.set('club:ref', '');
+    session = token; store.set('club:session', token); store.set('club:ref', ''); store.set('club:src', '');
     const onboarded = S.onboarded; S = fresh(); S.onboarded = onboarded;
     await sync();
     if (S.profileDone) S.onboarded = true;     // старый клиент на новом телефоне — без повторного знакомства
@@ -103,6 +111,8 @@
   function applyConfig(c) {
     if (Array.isArray(c.levels) && c.levels.length) LEVELS = c.levels;
     if (c.welcome_bonus != null) WELCOME_BONUS = c.welcome_bonus;
+    if (c.welcome_mode) WELCOME_MODE = c.welcome_mode;
+    if (c.level_term) LEVEL_TERM = c.level_term;
     if (c.referral_bonus != null) REFERRAL_BONUS = c.referral_bonus;
     if (c.birthday) BIRTHDAY = c.birthday;
     if (c.max_bonus_percent != null) MAX_BONUS = c.max_bonus_percent;
@@ -152,12 +162,24 @@
     if (sub) { await api('/me/push', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
   }
 
-  // Картинки: загруженные владельцем (/media/… на сервере клуба) или встроенные персонажи
+  // Картинки: загруженные владельцем (/media/… на сервере клуба), иначе медаль цвета уровня (решение 03.12.2026)
   const media = u => u && u.startsWith('/media/') ? API_BASE + u : (u || '');
-  const petSrc = l => l && l.image ? media(l.image) : 'img/pets/' + (l ? l.n : 1) + '.webp';
+  const LEVEL_COLORS = ['#B8733A', '#8E99A8', '#D9A11C', '#3E95AD', '#7446D6'];   // Bronze, Silver, Gold, Platinum, Legend
+  const lvlColor = l => LEVEL_COLORS[((l ? l.n : 1) - 1) % LEVEL_COLORS.length];
+  function medal(l) {
+    const c = lvlColor(l), n = l ? l.n : 1;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M36 4h20l12 38H48z" fill="#E8505B"/>`
+      + `<path d="M84 4H64L52 42h20z" fill="#3E7BE0"/><circle cx="60" cy="76" r="40" fill="${c}"/>`
+      + `<circle cx="60" cy="76" r="31" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>`
+      + `<text x="60" y="91" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#fff" text-anchor="middle">${n}</text></svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+  const petSrc = l => l && l.image ? media(l.image) : medal(l);
+  // Карта на главной — в цвет уровня
+  const heroBg = l => `linear-gradient(135deg, ${lvlColor(l)}, ${lvlColor(l)}CC 55%, #1E2A44)`;
 
   function tgWebAppRequest() {
-    return api('/auth/telegram/webapp', { method: 'POST', body: { initData: TG.initData, ref: store.get('club:ref') } });
+    return api('/auth/telegram/webapp', { method: 'POST', body: authBody({ initData: TG.initData }) });
   }
 
   // ---------- Состояние ----------
@@ -244,6 +266,17 @@
     return `2000-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   }
   const unreadGifts = () => S.gifts.filter(g => !g.used).length;
+  const fullDate = d => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '';
+  const pokupok = n => n % 10 === 1 && n % 100 !== 11 ? 'покупка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'покупки' : 'покупок';
+  // «Silver до 05.12.2027 · ещё 3 покупки до продления» (с сервера; у первого уровня срока нет)
+  function levelTerm() {
+    const L = S.live;
+    if (!LIVE || !L || !L.levelUntil) return '';
+    const tail = L.renewLeft ? `ещё ${L.renewLeft} ${pokupok(L.renewLeft)} до продления` : 'уровень продлится ещё на год';
+    return `${esc(cur().name)} до ${fullDate(L.levelUntil)} · ${tail}`;
+  }
+  const welcomeLeft = () => LIVE ? ((S.live && S.live.welcomeLeft) || 0) : 0;
+  const giftLine = g => g.surprise ? '🎁 Подарок-сюрприз в DearBox — узнаете, когда откроете сундук' : `${esc(g.e)} ${esc(g.title)}${g.brand ? ' · ' + esc(g.brand) : ''}`;
   let toastTimer;
   function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
   function go(path) { location.hash = '#/' + path; }
@@ -264,11 +297,12 @@
 
   V.welcome = () => `
     <div class="auth">
-      <img class="logo" src="icons/icon-512.png" alt="Клуб WeDrink × DearBox">
-      <h1>Клуб <span style="color:var(--wd)">WeDrink</span><br>× <span style="color:var(--db)">DearBox</span></h1>
-      <p class="lead">Один клуб — два любимых места. Копите бонусы в обоих и тратьте где удобно.</p>
+      <img class="logo" src="icons/icon-512.png" alt="Bubble Club">
+      <h1>Bubble Club</h1>
+      <p class="lead"><span style="color:var(--wd);font-weight:800">WeDrink</span> и <span style="color:var(--db);font-weight:800">DearBox</span>: один клуб — два любимых места. Копите бонусы в обоих и тратьте где удобно.</p>
       <div class="perks">
-        <div class="perk"><span>💰</span>Кэшбэк от 6% до 10% бонусами</div>
+        <div class="perk"><span>💰</span>Кэшбэк от ${LEVELS[0].cb}% до ${LEVELS[LEVELS.length - 1].cb}% бонусами</div>
+        ${WELCOME_MODE === 'register' && WELCOME_BONUS ? `<div class="perk"><span>🎁</span>${fmt(WELCOME_BONUS)} бонусов на первый напиток в DearBox</div>` : ''}
         <div class="perk"><span>🎁</span>Сундук с подарком на каждом уровне</div>
         <div class="perk"><span>🤝</span>Один баланс для WeDrink и DearBox</div>
       </div>
@@ -314,7 +348,7 @@
         <button class="${u.gender === 'm' ? 'on' : ''}" onclick="A.pickSex('m')">Мужской</button></div></div>
       ${LIVE ? `<div class="field"><label>Код друга (если вас пригласили)</label>
         <input class="input" id="refc" value="${esc(store.get('club:ref'))}" placeholder="FR123456" autocapitalize="characters" maxlength="8"></div>` : ''}
-      <div class="bonus-note">🎁 +${WELCOME_BONUS} бонусов за заполненный профиль</div>
+      ${WELCOME_MODE === 'profile' && WELCOME_BONUS ? `<div class="bonus-note">🎁 +${WELCOME_BONUS} бонусов за заполненный профиль</div>` : ''}
       <div class="error" id="err"></div>
       <div class="spacer"></div>
       <button class="btn main" onclick="A.saveSetup()">Продолжить</button>
@@ -323,8 +357,8 @@
 
   const SLIDES = [
     { art: '🤝', t: 'Один клуб на два места', d: 'Покупайте в WeDrink и DearBox — бонусы и уровень общие.' },
-    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: чем выше уровень, тем больше % бонусами с каждой покупки. Бонусы не сгорают.' },
-    { art: '🎁', t: 'Сундуки и персонажи', d: 'На каждом уровне — сундук: новый персонаж в коллекцию и подарок.' },
+    { art: '📈', t: 'Чем больше покупок — тем выше кэшбэк', d: '5 уровней: Bronze, Silver, Gold, Platinum и Legend. Уровень зависит от покупок за последние 12 месяцев.' },
+    { art: '🎁', t: 'Сундук на каждом уровне', d: 'Новый уровень — сундук с подарком в DearBox. На Platinum и Legend — подарок-сюрприз.' },
   ];
   let slide = 0;
   V.onboarding = () => {
@@ -346,31 +380,34 @@
     const name = (S.user && S.user.name) ? ', ' + esc(S.user.name) : '';
     return `
     <div class="top">
-      <div><div class="brands"><span class="w">WeDrink</span> × <span class="d">DearBox</span></div><div class="hi">Привет${name} 👋</div></div>
+      <div><div class="brands" style="color:var(--ink)">Bubble Club</div><div class="hi">Привет${name} 👋</div></div>
       <button class="icon-btn" onclick="A.go('events')" aria-label="Уведомления">🔔${ready ? '<i class="dot"></i>' : ''}</button>
     </div>
     <div class="install" id="install"><img src="icons/icon-192.png" alt=""><div id="installText"><b>Установите приложение</b>Иконка клуба на экране телефона</div>
       <button id="installBtn" onclick="A.install()">Установить</button><button class="x" onclick="A.hideInstall()">✕</button></div>
     <div class="pad">
-      <div class="hero">
+      <div class="hero" style="background:${heroBg(c)}">
         <div class="char"><img src="${petSrc(c)}" alt="${esc(c.name)}"></div>
-        <div class="lvl">Уровень ${c.n} · ${esc(c.name)}</div>
+        <div class="lvl">${esc(c.name)} · уровень ${c.n}</div>
         ${LIVE && S.live && S.live.boost ? `<div class="lvl" style="background:rgba(255,197,49,.92);color:var(--ink);margin-top:6px;max-width:calc(100% - 118px)">🚀 Кэшбэк ${S.live.boost.percent}% до ${isoToLocal(S.live.boost.until).slice(0, 5)}</div>` : ''}
         <div class="bal">${fmt(S.balance)} <small>бонусов</small></div>
         <div class="cap">1 бонус = 1 ₸ · бонусами можно оплатить до ${MAX_BONUS}% покупки</div>
         <div class="row">
           <div class="pill"><b>${levelCashback()}%</b><span>бонусами с каждой покупки</span></div>
-          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до уровня ${n.n} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
+          <div class="pill">${n ? `<b>${left ? fmt(left) + ' ₸' : 'готово!'}</b><span>до ${esc(n.name)} (${n.cb}%)</span>` : '<b>Макс.</b><span>высший уровень</span>'}</div>
         </div>
+        ${levelTerm() ? `<div class="cap" style="margin-top:10px">⏳ ${levelTerm()}</div>` : ''}
         <button class="qrbtn" onclick="A.showQR()">📲 Показать QR на кассе</button>
       </div>
+      ${welcomeLeft() ? `<div class="card next" style="margin-top:12px;background:#FFF3D6"><div class="chest" style="background:#fff">🎁</div>
+        <div><b>${fmt(welcomeLeft())} бонусов — подарок на первый напиток в DearBox</b><p>Покажите QR на кассе DearBox и оплатите ими до ${MAX_BONUS}% чека.</p></div></div>` : ''}
       ${bdayActive() ? `<div class="card next" style="margin-top:12px;background:#FFE3EA"><div class="chest" style="background:#fff">🎂</div>
         <div><b>Подарочный кэшбэк ${BIRTHDAY.cashback}% до ${isoDay(S.live.bdayUntil)}</b><p>В честь дня рождения — на все покупки в WeDrink и DearBox.</p></div></div>` : ''}
 
       ${n ? `<h2>${ready ? 'Сундук готов!' : 'Следующий сундук'}</h2>
       <div class="card next tappable" onclick="${ready ? 'A.openChest()' : "A.go('collection')"}">
         <div class="chest ${ready ? 'ready' : ''}">🎁</div>
-        <div><b>Сундук уровня ${n.n}</b><p>${ready ? 'Нажмите, чтобы открыть: новый персонаж и подарок.' : `Ещё ${fmt(left)} ₸ покупок — и откроете нового персонажа, кэшбэк ${n.cb}% и подарок.`}</p></div>
+        <div><b>Сундук · ${esc(n.name)}</b><p>${ready ? 'Нажмите, чтобы открыть: новый уровень и подарок.' : `Ещё ${fmt(left)} ₸ покупок — и откроете ${esc(n.name)}: кэшбэк ${n.cb}% и ${n.gift && n.gift.surprise ? 'подарок-сюрприз' : 'подарок'}.`}</p></div>
         <div class="go">›</div>
       </div>` : ''}
 
@@ -382,8 +419,10 @@
       ${unreadGifts() ? `<div class="card next tappable" style="margin-top:12px" onclick="A.go('gifts')">
         <div class="chest" style="background:#E3F5F2">🎀</div><div><b>Подарков: ${unreadGifts()}</b><p>Покажите на кассе, чтобы получить.</p></div><div class="go">›</div></div>` : ''}
 
-      ${challenges().length ? `<h2>Челленджи</h2>
-      <div class="scroll">${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" style="background:${esc(ch.bg)}" onclick="A.go('challenge/${ch.id}')">
+      ${challenges().length || (LIVE && REFERRAL_BONUS) ? `<h2>Челленджи</h2>
+      <div class="scroll">${LIVE && REFERRAL_BONUS ? `<div class="ch tappable" style="background:linear-gradient(135deg,#FF5A7A,#7446D6)" onclick="A.go('invite')">
+          <div class="t">🤝 Пригласи друга</div><div class="d">Награда: ${fmt(REFERRAL_BONUS)} бонусов</div>
+          <div class="m" style="margin-top:14px"><button class="qrbtn" style="margin:0;padding:8px 12px;font-size:13px" onclick="event.stopPropagation();A.shareInvite()">Поделиться ссылкой</button></div></div>` : ''}${challenges().map(ch => `<div class="ch tappable ${ch.done ? 'done' : ''}" style="background:${esc(ch.bg)}" onclick="A.go('challenge/${ch.id}')">
           <div class="t">${esc(ch.e)} ${esc(ch.title)}</div><div class="d">Награда: ${esc(ch.reward)}</div>
           <div class="progress"><i style="width:${Math.min(ch.p / ch.goal, 1) * 100}%"></i></div>
           <div class="m"><span>${ch.done ? 'Выполнено ✓' : chCount(ch)}</span><span>до ${ch.until}</span></div></div>`).join('')}</div>` : ''}
@@ -434,13 +473,15 @@
   V.collection = () => `
     <div class="top" style="padding-bottom:0"><div class="brands" style="font-size:24px;color:var(--ink)">Уровни</div></div>
     <div class="pad">
-      <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Новый персонаж — в сундуке следующего уровня.</p>
+      <p class="muted small" style="margin:6px 4px 12px">Открыто ${S.opened} из ${LEVELS.length}. Подарок — в сундуке следующего уровня.${levelTerm() ? '<br>⏳ ' + levelTerm() : ''}</p>
       <div class="coll">${LEVELS.map(l => l.n <= S.opened
         ? `<div class="slot tappable ${l.n === S.opened ? 'cur' : ''}" onclick="A.charCard(${l.n})"><div class="e"><img src="${petSrc(l)}" alt=""></div><b>${esc(l.name)}</b><span>уровень ${l.n}</span></div>`
         : `<div class="slot"><div class="e" style="opacity:.35">🔒</div><b>???</b><span>уровень ${l.n}</span></div>`).join('')}</div>
       <h2>Уровни клуба</h2>
-      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b>Уровень ${l.n}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`).join('')}</div>
-      <p class="muted small" style="margin:10px 4px">Уровень зависит от суммы ваших покупок в WeDrink и DearBox. Если покупку вернули, уровень пересчитывается.</p>
+      <div class="card lvls">${LEVELS.map(l => `<div class="l ${l.n === S.opened ? 'cur' : ''}"><b><span class="brand-dot" style="background:${lvlColor(l)}"></span>${esc(l.name)}</b><span>от ${fmt(l.from)} ₸</span><span class="c">${l.cb}%</span></div>`
+        + (l.n > 1 ? `<div class="muted small" style="margin:-4px 0 8px 18px">${giftLine(l.gift)}</div>` : '')).join('')}</div>
+      <p class="muted small" style="margin:10px 4px">Уровень зависит от покупок в WeDrink и DearBox за последние 12 месяцев. Новый уровень держится год:
+        ${LEVEL_TERM.renew_visits} ${pokupok(LEVEL_TERM.renew_visits)} за этот год — и он продлится ещё на год, иначе опустится на один уровень. Если покупку вернули, уровень пересчитывается.</p>
     </div>`;
 
   // ---------- История ----------
@@ -522,7 +563,7 @@
         ${row('♻️', 'Сбросить и начать заново', 'A.reset()')}
       </div>`}
       <button class="btn ghost" style="margin-top:16px" onclick="A.logout()">Выйти</button>
-      <p class="muted small" style="text-align:center;margin:14px 0 6px">Клуб WeDrink × DearBox${LIVE ? '' : ' · демо-режим'}</p>
+      <p class="muted small" style="text-align:center;margin:14px 0 6px">Bubble Club${LIVE ? '' : ' · демо-режим'}</p>
     </div>`;
   };
 
@@ -577,10 +618,10 @@
   V.rules = () => `${bar('Правила клуба', S.user ? 'profile' : 'welcome')}
     <div class="pad doc"><div class="card">
       <h3 style="margin-top:0">Клуб и бренды</h3><p>Клуб общий для WeDrink и DearBox: один аккаунт, один бонусный баланс и один уровень.</p>
-      <h3>Бонусы</h3><ul><li>1 бонус = 1 тенге.</li><li>Кэшбэк начисляется на часть покупки, оплаченную деньгами.</li><li>Бонусами можно оплатить до ${MAX_BONUS}% покупки.</li><li>Бонусы не сгорают и действуют в обоих брендах.</li></ul>
-      <h3>Уровни</h3><ul>${LEVELS.map(l => `<li>Уровень ${l.n} — от ${fmt(l.from)} ₸ покупок: кэшбэк ${l.cb}%</li>`).join('')}</ul>
-      <p>Уровень зависит от суммы ваших покупок в WeDrink и DearBox. Если покупку вернули, уровень пересчитывается по оставшимся покупкам, а невыданный подарок отменённого уровня отменяется.</p>
-      <h3>Сундуки и подарки</h3><p>При переходе на новый уровень вы получаете сундук: новый персонаж, новый кэшбэк и подарок. Срок действия подарка указан в разделе «Мои подарки».</p>
+      <h3>Бонусы</h3><ul><li>1 бонус = 1 тенге.</li><li>Кэшбэк начисляется на часть покупки, оплаченную деньгами.</li><li>Бонусами можно оплатить до ${MAX_BONUS}% покупки.</li><li>Бонусы не сгорают и действуют в обоих брендах.</li>${WELCOME_MODE === 'register' && WELCOME_BONUS ? `<li>При регистрации — ${fmt(WELCOME_BONUS)} приветственных бонусов: подарок на первый напиток в DearBox, тратятся только в DearBox.</li>` : ''}</ul>
+      <h3>Уровни</h3><ul>${LEVELS.map(l => `<li>${esc(l.name)} — от ${fmt(l.from)} ₸ покупок за 12 месяцев: кэшбэк ${l.cb}%</li>`).join('')}</ul>
+      <p>Уровень зависит от суммы ваших покупок в WeDrink и DearBox за последние 12 месяцев. Новый уровень действует год; если за этот год сделать ${LEVEL_TERM.renew_visits} ${pokupok(LEVEL_TERM.renew_visits)}, он продлевается ещё на год, иначе опускается на один уровень. Если покупку вернули, уровень пересчитывается по оставшимся покупкам, а невыданный подарок отменённого уровня отменяется.</p>
+      <h3>Сундуки и подарки</h3><p>При переходе на новый уровень вы получаете сундук: новый кэшбэк и подарок в DearBox (на Platinum и Legend — подарок-сюрприз). Подарок каждого уровня выдаётся один раз. Срок действия подарка указан в разделе «Мои подарки».</p>
       <h3>Приглашения</h3><p>За друга, который зарегистрировался по вашей ссылке и сделал первую покупку, начисляется ${REFERRAL_BONUS} бонусов.</p>
       <h3>Данные</h3><p>Мы храним номер телефона, дату рождения и пол, чтобы начислять бонусы и присылать персональные акции. Данные не передаются третьим лицам.</p>
       <p class="muted small" style="margin-top:14px">Черновик правил для прототипа — окончательный текст утверждает владелец.</p>
@@ -611,7 +652,8 @@
     sheet.innerHTML = `<div class="rays"></div><div class="confetti">${conf}</div>
       <h3>Уровень ${l.n}!</h3><div class="big-e"><img src="${petSrc(l)}" alt=""></div><b style="font-size:20px">${esc(l.name)}</b>
       <p>Теперь ваш кэшбэк — <b style="color:var(--wd)">${l.cb}%</b></p>
-      <div class="gift-box">${gift.bonus ? `${esc(gift.e)} +${fmt(gift.bonus)} бонусов — уже на вашем балансе`
+      <div class="gift-box">${!gift ? '🎀 Подарок этого уровня вы уже получали раньше — он в «Моих подарках»'
+        : gift.bonus ? `${esc(gift.e)} +${fmt(gift.bonus)} бонусов — уже на вашем балансе`
         : `${esc(gift.e)} Подарок: ${esc(gift.title)} · ${esc(gift.brand)}`}</div>
       <button class="btn main" style="margin-top:14px" onclick="A.close();A.render()">Забрать</button>`;
   }
@@ -649,7 +691,7 @@
       const code = inputs.map(i => i.value).join('');
       if (code.length === 4 && LIVE) {
         inputs.forEach(i => (i.disabled = true));
-        api('/auth/sms/verify', { method: 'POST', body: { phone: pendingPhone, code, ref: store.get('club:ref') } })
+        api('/auth/sms/verify', { method: 'POST', body: authBody({ phone: pendingPhone, code }) })
           .then(r => afterLogin(r.session))
           .catch(e => { $('#err').textContent = e.message; inputs.forEach(i => { i.disabled = false; i.value = ''; }); inputs[0].focus(); });
         return;
@@ -671,7 +713,7 @@
     // Вход через WhatsApp: клиент отправляет боту готовый текст, бот отвечает кодом (для этого окна) и ссылкой
     async waLogin() {
       let st;
-      try { st = await api('/auth/wa/start', { method: 'POST', body: { ref: store.get('club:ref') } }); }
+      try { st = await api('/auth/wa/start', { method: 'POST', body: authBody() }); }
       catch (e) { toast(e.message); return; }
       A._wa = st.token;
       modal(`<div style="text-align:center"><div style="font-size:54px">💬</div><h3>Вход через WhatsApp</h3>
@@ -701,7 +743,7 @@
     // Вход через бота клуба: открываем Telegram, ждём, пока клиент поделится номером
     async tgLive() {
       let start;
-      try { start = await api('/auth/telegram/start', { method: 'POST', body: { ref: store.get('club:ref') } }); }
+      try { start = await api('/auth/telegram/start', { method: 'POST', body: authBody() }); }
       catch (e) { toast(e.message); return; }
       if (!start.link) { toast('Бот клуба ещё не настроен на сервере'); return; }
       // Ссылка tg:// открывает приложение Telegram сразу. Ссылка https://t.me в установленном приложении клуба
@@ -766,7 +808,7 @@
     saveSetup() {
       const bd = bdayValue(), sx = A._sex || (S.user && S.user.gender);
       if (bd === null) { $('#err').textContent = 'Выберите и день, и месяц рождения — или оставьте оба поля пустыми'; return; }
-      if (!sx) { $('#err').textContent = 'Укажите пол — за это начислим бонусы'; return; }
+      if (!sx) { $('#err').textContent = 'Укажите пол'; return; }
       if (LIVE) {
         const ref = ($('#refc') ? $('#refc').value : '').trim().toUpperCase();
         api('/me/profile', { method: 'PUT', body: { name: $('#nm').value.trim(), birthday: bd || null, gender: sx } })
@@ -777,12 +819,15 @@
         return;
       }
       Object.assign(S.user, { name: $('#nm').value.trim(), birthday: bd || '', gender: sx });
-      S.profileDone = true; S.balance += WELCOME_BONUS;
-      S.events.push({ e: '🎉', text: `Приветственные +${WELCOME_BONUS} бонусов за профиль`, at: now() });
+      S.profileDone = true;
+      if (WELCOME_MODE === 'profile') { S.balance += WELCOME_BONUS; S.events.push({ e: '🎉', text: `Приветственные +${WELCOME_BONUS} бонусов за профиль`, at: now() }); }
       save(); go('onboarding');
     },
     nextSlide() { if (slide < SLIDES.length - 1) { slide++; render(); } else A.finishOnboarding(); },
-    finishOnboarding() { S.onboarded = true; save(); go('home'); setTimeout(() => toast(`🎉 +${WELCOME_BONUS} бонусов за профиль!`), 400); },
+    finishOnboarding() {
+      S.onboarded = true; save(); go('home');
+      if (WELCOME_MODE === 'profile' && WELCOME_BONUS) setTimeout(() => toast(`🎉 +${WELCOME_BONUS} бонусов за профиль!`), 400);
+    },
 
     showQR() {
       const m = modal(`<button class="close" onclick="A.close()">✕</button><div style="text-align:center"><h3>Ваш QR-код</h3>
@@ -804,7 +849,7 @@
       if (LIVE) {
         const wait = new Promise(r => setTimeout(r, 900));
         Promise.all([api('/me/chest/open', { method: 'POST' }), wait]).then(([r]) => {
-          showReveal(r.level, { e: r.gift.emoji, title: r.gift.title, brand: r.gift.brand, bonus: r.bonus || 0 });
+          showReveal(r.level, r.repeat || !r.gift ? null : { e: r.gift.emoji, title: r.gift.title, brand: r.gift.brand, bonus: r.bonus || 0 });
           sync().catch(() => {});
         }).catch(e => { closeModal(); toast(e.message); });
         return;
@@ -820,7 +865,7 @@
     charCard(n) {
       const l = LEVELS[n - 1];
       modal(`<div style="text-align:center"><div class="big-e"><img src="${petSrc(l)}" alt=""></div><h3>${esc(l.name)}</h3><p>Уровень ${l.n} · кэшбэк ${l.cb}% · от ${fmt(l.from)} ₸ покупок</p>
-        <div class="gift-box">${esc(l.gift.e)} Подарок уровня: ${esc(l.gift.title)}</div></div>`);
+        ${l.n > 1 ? `<div class="gift-box">${giftLine(l.gift)}</div>` : ''}</div>`);
     },
     showGift(id) {
       const g = S.gifts.find(x => String(x.id) === String(id)); if (!g) return;
@@ -940,8 +985,8 @@
       // Только код приглашения (FR…), а не код клиента (C…): по коду клиента кассир начисляет и списывает бонусы.
       // Ссылка на бота: друг попадает в мини-приложение, и код не теряется при любом способе входа
       const url = inviteLink(), site = location.origin + location.pathname + '?ref=' + refCode();
-      const text = `Присоединяйся к клубу WeDrink × DearBox — кэшбэк и подарки: ${url}` + (url !== site ? `\nИли в браузере: ${site}` : '');
-      if (navigator.share) navigator.share({ title: 'Клуб WeDrink × DearBox', text, url }).catch(() => {});
+      const text = `Присоединяйся к Bubble Club — кэшбэк и подарки в WeDrink и DearBox: ${url}` + (url !== site ? `\nИли в браузере: ${site}` : '');
+      if (navigator.share) navigator.share({ title: 'Bubble Club', text, url }).catch(() => {});
       else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Ссылка скопирована'), () => toast(url));
       else toast(url);
     },
@@ -993,7 +1038,7 @@
     if (route === 'feedback') { const c = $('#chat'); window.scrollTo(0, document.body.scrollHeight); }
     if (route === 'otp') { const f = document.querySelector('.otp input'); if (f) f.focus(); startResend(); }
     if (route === 'home') showInstallHint();
-    document.title = 'Клуб WeDrink × DearBox';
+    document.title = 'Bubble Club';
   }
   let resendTimer;
   function startResend() {
