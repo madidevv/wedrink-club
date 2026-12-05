@@ -139,7 +139,9 @@
           <p class="muted small" style="margin-top:6px">Только текст на главном экране — бонусы по нему не начисляются.</p>`, `<button class="chipbtn" onclick="AdmSet.promo(-1)">+ Новая</button>`)}
       ${card('Меню', `<p class="muted small" style="margin-top:8px">${S.menu ? 'Меню редактируется здесь.' : 'Сейчас показывается меню из приложения. После первого сохранения оно будет храниться здесь.'}</p>
           <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost" style="margin:0" onclick="AdmSet.menu('wd')">WeDrink</button>
-          <button class="btn ghost" style="margin:0" onclick="AdmSet.menu('db')">DearBox</button></div>`, '')}
+          <button class="btn ghost" style="margin:0" onclick="AdmSet.menu('db')">DearBox</button></div>
+          ${S.menu ? `<button class="chipbtn" style="margin-top:10px" onclick="AdmSet.fillPhotos()">Подставить фото из приложения</button>
+          <p class="muted small" style="margin-top:6px">Позициям без фото — фото из приложения с тем же названием (DearBox — с dearbox.kz). Свои фото не меняются.</p>` : ''}`, '')}
       ${card('Ссылки и QR для приглашений', '<p class="muted small" style="margin-top:8px">Своя ссылка и плакат с QR для каждой точки и канала (Instagram, касса, столы). Откуда пришли гости — «Сводка» → «Источники».</p>', `<button class="chipbtn" onclick="AdmQR.open()">Создать</button>`)}
       ${card('Касса Paloma', palomaBody(), '')}
       ${card('Журнал действий', '<p class="muted small" style="margin-top:8px">Кто и когда начислял, делал возвраты, выдавал подарки и менял настройки.</p>', `<button class="chipbtn" onclick="AdmSet.log()">Открыть</button>`)}
@@ -475,6 +477,19 @@
         <button class="chipbtn" onclick="AdmSet.upload('${id}')">📷 Фото</button><button class="chipbtn" onclick="AdmSet.clearImg('${id}','')">Убрать</button></div></div></div>`;
   }
   // Порядок полей в itemRow: эмодзи, название, цена, (кнопка), отметка, «от» — saveMenu читает их по номерам
+  // Фото позиций меню из встроенного меню приложения (js/data.js, img/menu/…) — только тем, у кого фото нет, по совпадению названия
+  window.AdmSet.fillPhotos = async () => {
+    const built = {};
+    for (const b of Object.keys(window.MENU || {})) for (const [, items] of window.MENU[b]) for (const it of items) if (it[6]) built[b + '|' + it[0]] = it[6];
+    const menu = JSON.parse(JSON.stringify(S.menu)); let n = 0;
+    for (const b of Object.keys(menu)) for (const [, items] of menu[b]) for (const it of items) {
+      const ph = built[b + '|' + it[0]];
+      if (ph && !it[6]) { while (it.length < 6) it.push(''); it[6] = ph; n++; }
+    }
+    if (!n) { toast('Новых фото нет — у всех позиций с совпадающим названием фото уже есть'); return; }
+    if (!confirm(`Подставить фото для ${n} позиций и сохранить меню?`)) return;
+    await save({ menu });
+  };
   async function save(changes) {
     try { S = await api('/admin/settings', { method: 'PUT', body: changes }); Staff.close(); toast('Сохранено'); view(); }
     catch (e) { showErr(e); }
