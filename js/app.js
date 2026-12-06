@@ -777,7 +777,7 @@
       const u = new URL(start.link);
       const appLink = `tg://resolve?domain=${u.pathname.slice(1)}&start=${encodeURIComponent(u.searchParams.get('start') || '')}`;
       const m = modal(`<div style="text-align:center"><div class="sheet-ic">${ic('send')}</div><h3>Подтвердите в Telegram</h3>
-        <p>В боте клуба нажмите «Старт», затем «📱 Поделиться номером». После этого вернитесь сюда — вход выполнится сам.</p>
+        <p>В боте клуба нажмите «Старт», затем «📱 Поделиться номером». Бот пришлёт код — вернитесь сюда и введите его.</p>
         <a class="btn tg" style="margin-top:18px;text-decoration:none" href="${appLink}">Открыть Telegram</a>
         <p class="small" id="tgWait">Ждём подтверждения…</p>
         <p class="small">Нет приложения Telegram? <a href="${start.link}" target="_blank" rel="noopener">Открыть в браузере</a></p></div>`);
@@ -793,6 +793,8 @@
         try {
           const st = await api('/auth/telegram/status?token=' + encodeURIComponent(start.token));
           if (st.status === 'ok') { document.removeEventListener('visibilitychange', onBack); closeModal(); await afterLogin(st.session); return; }
+          // номер подтверждён в боте — вход завершается кодом из сообщения бота, только в этом окне
+          if (st.status === 'code') { document.removeEventListener('visibilitychange', onBack); A.tgAskCode(start.token); return; }
         } catch (e) { $('#tgWait').textContent = e.message; return; }
         finally { busy = false; }
         timer = setTimeout(poll, 2000);
@@ -801,6 +803,25 @@
       const onBack = () => { if (document.visibilityState === 'visible') poll(); };
       document.addEventListener('visibilitychange', onBack);
       timer = setTimeout(poll, 2000);
+    },
+    // Код из сообщения бота: без него чужая ссылка входа, присланная жертве, не даёт войти в её аккаунт
+    tgAskCode(token) {
+      A._tgToken = token;
+      const sheet = $('#modal .sheet'); if (!sheet) return;
+      sheet.innerHTML = `<div class="grab"></div><div style="text-align:center"><div class="sheet-ic">${ic('send')}</div><h3>Введите код из Telegram</h3>
+        <p>Бот клуба прислал вам 4 цифры. Введите их здесь — так мы убедимся, что вход начали вы.</p>
+        <input class="input" id="tgCode" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="••••" aria-label="Код из 4 цифр"
+          style="text-align:center;font-size:24px;letter-spacing:8px;margin-top:12px" oninput="A.tgCode(this)">
+        <div class="error" id="tgErr"></div>
+        <p class="small muted">Код никому не сообщайте. Если бот прислал код, а вы не входили, — ничего не вводите.</p></div>`;
+      const el = $('#tgCode'); if (el) el.focus();
+    },
+    async tgCode(el) {
+      const code = el.value.replace(/\D/g, '').slice(0, 4); el.value = code;
+      if (code.length !== 4) return;
+      el.disabled = true;
+      try { const r = await api('/auth/telegram/verify', { method: 'POST', body: { token: A._tgToken, code } }); closeModal(); await afterLogin(r.session); }
+      catch (e) { const er = $('#tgErr'); if (er) er.textContent = e.message; el.disabled = false; el.value = ''; el.focus(); }
     },
     // Вход внутри Telegram: без ссылок и ожидания — сервер проверяет подпись Telegram
     async tgWebApp() {
@@ -1089,12 +1110,17 @@
   // ---------- PWA ----------
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isAndroid = /android/i.test(navigator.userAgent);
   let deferredPrompt = null;
+  // Чек-лист владельца: предложить иконку мягко — после первой покупки, с инструкцией для iPhone и Android
+  const hasPurchase = () => (S.hist || []).some(h => !h.bonus && !h.refunded);
   function showInstallHint() {
     // Из мини-приложения Telegram добавить на экран «Домой» нельзя — баннер не показываем
-    const el = $('#install'); if (!el || standalone || S.installHidden || TG) return;
+    const el = $('#install'); if (!el || standalone || S.installHidden || TG || !hasPurchase()) return;
+    const manual = text => { $('#installText').innerHTML = text; $('#installBtn').style.display = 'none'; el.classList.add('on'); };
     if (deferredPrompt) el.classList.add('on');
-    else if (isIOS) { $('#installText').innerHTML = '<b>Добавьте на экран «Домой»</b>В Safari: «Поделиться» → «На экран Домой»'; $('#installBtn').style.display = 'none'; el.classList.add('on'); }
+    else if (isIOS) manual('<b>Добавьте клуб на экран «Домой»</b>В Safari: «Поделиться» → «На экран Домой»');
+    else if (isAndroid) manual('<b>Добавьте клуб на главный экран</b>В Chrome: ⋮ → «Установить приложение»');
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; showInstallHint(); });
   window.addEventListener('appinstalled', () => A.hideInstall());
